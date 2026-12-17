@@ -8,6 +8,7 @@ from common import data
 
 REF = json.load(open(Path(__file__).parent / "ref_units.json"))
 SMALL = ["ns1", "ac1_wehr", "ac1_asari", "ac1_mgb", "aa2", "le"]
+ALL = [u if u in SMALL else pytest.param(u, marks=pytest.mark.slow) for u in sorted(REF)]
 
 
 def test_unit_table():
@@ -34,7 +35,7 @@ def test_missing_stimulus_raises():
 
 
 @pytest.mark.data
-@pytest.mark.parametrize("unit", SMALL)
+@pytest.mark.parametrize("unit", ALL)
 def test_build_matches_training(unit):
     ref = REF[unit]
     for seed in (0, 3):
