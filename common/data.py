@@ -34,6 +34,7 @@ class UnitInfo:
     chunks: int = 1              # StateNet trains on sequences cut in `chunks` pieces
     wav_fs: Optional[int] = None  # waveform rate fed to ICNet
     frame_dt_ms: Optional[float] = None  # imaging frame period (responses), fine input at dt_ms
+    load_fs: Optional[int] = None  # rate the waveform is read at, resampled to wav_fs (mouse: 192k)
 
 
 UNITS: dict[str, UnitInfo] = {
@@ -48,11 +49,11 @@ UNITS: dict[str, UnitInfo] = {
     "nat4":           UnitInfo(10.0, "L", 16, wav_fs=44100),
     "downer":         UnitInfo(10.0, "L", 16, wav_fs=16000),
     "wingert":        UnitInfo(10.0, "XL", 32, chunks=4, wav_fs=44100),
-    "gosselin_ephys": UnitInfo(5.0, "L", 16, gated=True, wav_fs=128000),
-    "gosselin_ac":    UnitInfo(5.0, "L", 16, signed=True, gated=True, wav_fs=128000,
+    "gosselin_ephys": UnitInfo(5.0, "L", 16, gated=True, wav_fs=128000, load_fs=192000),
+    "gosselin_ac":    UnitInfo(5.0, "L", 16, signed=True, gated=True, wav_fs=128000, load_fs=192000,
                                frame_dt_ms=43.5),
-    "bagur_ephys":    UnitInfo(5.0, "M", 1, gated=True, wav_fs=128000),
-    "bagur_2p":       UnitInfo(5.0, "XL", 1, signed=True, gated=True, wav_fs=128000,
+    "bagur_ephys":    UnitInfo(5.0, "M", 1, gated=True, wav_fs=128000, load_fs=192000),
+    "bagur_2p":       UnitInfo(5.0, "XL", 1, signed=True, gated=True, wav_fs=128000, load_fs=192000,
                                frame_dt_ms=31.7),
 }
 
@@ -105,7 +106,7 @@ def _datasets(unit: str, waveform: bool):
     """The deepSTRF dataset(s) of a unit, with the benchmark's loader settings."""
     from deepSTRF.datasets.audio import (ns1, nat4, espejo, wingert2026, crcns_aa2, crcns_aa4,
                                          crcns_ac1, downer2025, le_2025, gosselin2025, bagur2025)
-    fs = UNITS[unit].wav_fs
+    fs = UNITS[unit].load_fs or UNITS[unit].wav_fs
     w = dict(return_waveform=True, audio_fs=fs) if waveform else {}
     if unit == "ns1":
         return ns1.NS1Dataset(smooth=True, dt_ms=5.0, **_loc("ns1"), **w)
@@ -267,12 +268,21 @@ def _pad_waveforms_to_fine_grid(unit: str, ds) -> torch.Tensor:
     spectrogram version, whose frame-pooling matrix is returned."""
     fine = _datasets(unit, waveform=False)
     W = fine.frame_pool_weights
-    hop = round(UNITS[unit].wav_fs * UNITS[unit].dt_ms / 1000)
+    info = UNITS[unit]
+    hop = round((info.load_fs or info.wav_fs) * info.dt_ms / 1000)
     n = W.shape[1] * hop
     for i, x in enumerate(ds.stims):
         assert x.shape[-1] <= n, (unit, i, tuple(x.shape), n)
         ds.stims[i] = torch.nn.functional.pad(x, (0, n - x.shape[-1]))
     return W
+
+
+def _resample_waveforms(ds, fs_in: int, fs_out: int) -> None:
+    """Mouse units: the 192 kHz audio is read on the response grid (padded to the fine grid for
+    imaging units), then resampled to 128 kHz, so ICNet sees the band of the spectrogram models."""
+    import torchaudio
+    for i, x in enumerate(ds.stims):
+        ds.stims[i] = torchaudio.functional.resample(x, fs_in, fs_out)
 
 
 def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> Unit:
@@ -288,6 +298,8 @@ def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> 
     W = None
     if info.frame_dt_ms is not None:
         W = _pad_waveforms_to_fine_grid(unit, ds) if waveform else ds.frame_pool_weights
+    if waveform and info.load_fs:
+        _resample_waveforms(ds, info.load_fs, info.wav_fs)
     if smoke:
         train, val, test = _smoke(ds, train, val, test)
         tr0 = tr0[:len(train)]

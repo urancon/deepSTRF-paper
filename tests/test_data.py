@@ -57,3 +57,13 @@ def test_smoke_is_small_and_full_is_full():
     assert len(s.train) <= 4 and len(s.val) <= 2 and len(s.test) <= 2 and 0 < s.N <= 32
     f = data.build("ns1", 0)
     assert (len(f.train), len(f.val), len(f.test)) == (14, 3, 3) and f.N == 119
+
+
+@pytest.mark.data
+@pytest.mark.slow
+@pytest.mark.parametrize("unit", ["gosselin_ac", "bagur_2p"])
+def test_imaging_waveforms_cover_the_fine_grid(unit):
+    """ICNet on imaging units: waveforms at wav_fs, one hop per fine bin of the pooling matrix."""
+    u = data.build(unit, 0, smoke=True, waveform=True)
+    hop = round(u.info.wav_fs * u.info.dt_ms / 1000)
+    assert {x.shape[-1] for x in u.dataset.stims} == {u.frame_pool.shape[1] * hop}
