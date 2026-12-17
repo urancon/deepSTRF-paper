@@ -1,0 +1,113 @@
+spoke,model,cc_norm,raw_cc,linear_output,head_bn
+AA1,linear,0.3989,0.3024,False,False
+AA1,linearnonlinear,0.4872,0.3889,False,False
+AA1,nrf,0.6104,0.4748,False,False
+AA1,wingertcnn,0.7024,0.5426,False,False
+AA1,transformer_windowed,0.7382,0.5732,False,False
+AA1,statenet,0.7643,0.5857,False,False
+AA1,icnet,0.6707,0.5152,False,False
+AA2,linear,0.3549,0.2785,False,False
+AA2,linearnonlinear,0.4678,0.3730,False,False
+AA2,nrf,0.5932,0.4709,False,False
+AA2,wingertcnn,0.6882,0.5529,False,False
+AA2,transformer_windowed,0.7346,0.5828,False,False
+AA2,statenet,0.7487,0.5912,False,False
+AA2,icnet,0.6728,0.5294,False,False
+AA4,linear,0.5460,0.3828,False,False
+AA4,linearnonlinear,0.5858,0.4156,False,False
+AA4,nrf,0.6856,0.4820,False,False
+AA4,wingertcnn,0.7361,0.5180,False,False
+AA4,transformer_windowed,0.7775,0.5467,False,False
+AA4,statenet,0.8334,0.5898,False,False
+AA4,icnet,0.7866,0.5553,False,False
+Le 2025,linear,0.4136,0.2243,False,False
+Le 2025,linearnonlinear,0.4255,0.2323,False,False
+Le 2025,nrf,0.4072,0.2365,False,False
+Le 2025,wingertcnn,0.4219,0.2342,False,False
+Le 2025,transformer_windowed,0.4805,0.2721,False,False
+Le 2025,statenet,0.5615,0.3118,False,False
+Le 2025,icnet,0.5240,0.2937,False,False
+NS1,linear,0.6690,0.5866,False,False
+NS1,linearnonlinear,0.6884,0.5977,False,False
+NS1,nrf,0.7229,0.6403,False,False
+NS1,wingertcnn,0.7726,0.6874,False,False
+NS1,transformer_windowed,0.7547,0.6680,False,False
+NS1,statenet,0.8167,0.7229,False,False
+NS1,icnet,0.7428,0.6481,False,False
+NAT4,linear,0.4370,0.2898,False,False
+NAT4,linearnonlinear,0.4787,0.3135,False,False
+NAT4,nrf,0.5414,0.3633,False,False
+NAT4,wingertcnn,0.5984,0.3950,False,False
+NAT4,transformer_windowed,0.6375,0.4329,False,False
+NAT4,statenet,0.6490,0.4432,False,False
+NAT4,icnet,0.6595,0.4427,False,False
+Espejo 2019,linear,0.3068,0.2095,False,False
+Espejo 2019,linearnonlinear,0.3470,0.2346,False,False
+Espejo 2019,nrf,0.4515,0.3160,False,False
+Espejo 2019,wingertcnn,0.5694,0.3815,False,False
+Espejo 2019,transformer_windowed,0.6026,0.4103,False,False
+Espejo 2019,statenet,0.6243,0.4300,False,False
+Espejo 2019,icnet,0.6205,0.4191,False,False
+Wingert 2026,linear,0.3198,0.2094,False,False
+Wingert 2026,linearnonlinear,0.3413,0.2228,False,False
+Wingert 2026,nrf,0.3705,0.2417,False,False
+Wingert 2026,wingertcnn,0.4802,0.3151,False,False
+Wingert 2026,transformer_windowed,0.4894,0.3239,False,False
+Wingert 2026,statenet,0.4151,0.2750,False,False
+Wingert 2026,icnet,0.5825,0.3864,False,False
+Downer 2025,linear,0.3004,0.1744,False,False
+Downer 2025,linearnonlinear,0.3422,0.1983,False,False
+Downer 2025,nrf,0.4923,0.3013,False,False
+Downer 2025,wingertcnn,0.6215,0.3859,False,False
+Downer 2025,transformer_windowed,0.6313,0.3883,False,False
+Downer 2025,statenet,0.6144,0.3787,False,False
+Downer 2025,icnet,0.6753,0.4090,False,False
+AC1 Wehr,linear,0.2683,0.2342,False,False
+AC1 Wehr,linearnonlinear,0.3089,0.2637,False,False
+AC1 Wehr,nrf,0.2881,0.2546,False,False
+AC1 Wehr,wingertcnn,0.3092,0.2695,False,False
+AC1 Wehr,transformer_windowed,0.2978,0.2583,False,False
+AC1 Wehr,statenet,0.4042,0.3503,False,False
+AC1 Wehr,icnet,0.3871,0.3165,True,False
+AC1 Asari A1,linear,0.2163,0.2057,False,False
+AC1 Asari A1,linearnonlinear,0.2176,0.2064,False,False
+AC1 Asari A1,nrf,0.2156,0.2075,False,False
+AC1 Asari A1,wingertcnn,0.3486,0.3253,False,False
+AC1 Asari A1,transformer_windowed,0.2095,0.1877,False,False
+AC1 Asari A1,statenet,0.3097,0.2839,False,False
+AC1 Asari A1,icnet,0.3239,0.3125,True,False
+AC1 Asari MGB,linear,0.3204,0.3138,False,False
+AC1 Asari MGB,linearnonlinear,0.2810,0.2804,False,False
+AC1 Asari MGB,nrf,0.2265,0.2212,False,False
+AC1 Asari MGB,wingertcnn,0.3029,0.2907,False,False
+AC1 Asari MGB,transformer_windowed,0.3989,0.3723,False,False
+AC1 Asari MGB,statenet,0.4534,0.4456,False,False
+AC1 Asari MGB,icnet,0.1724,0.1709,False,False
+Gosselin ephys,linear,0.5792,0.3112,False,False
+Gosselin ephys,linearnonlinear,0.6389,0.3299,False,False
+Gosselin ephys,nrf,0.6703,0.3524,False,False
+Gosselin ephys,wingertcnn,0.7512,0.3899,False,True
+Gosselin ephys,transformer_windowed,0.7602,0.3925,False,False
+Gosselin ephys,statenet,0.7465,0.3851,False,False
+Gosselin ephys,icnet,0.8120,0.4187,False,False
+Gosselin 2p,linear,0.5283,0.2531,False,False
+Gosselin 2p,linearnonlinear,0.5330,0.2563,False,False
+Gosselin 2p,nrf,0.5826,0.2799,False,False
+Gosselin 2p,wingertcnn,0.5867,0.2751,False,False
+Gosselin 2p,transformer_windowed,0.6446,0.3019,False,False
+Gosselin 2p,statenet,0.5837,0.2780,False,False
+Gosselin 2p,icnet,0.4707,0.2256,True,False
+Bagur ephys,linear,0.4901,0.2761,False,False
+Bagur ephys,linearnonlinear,0.5571,0.3022,False,False
+Bagur ephys,nrf,0.6240,0.3337,False,False
+Bagur ephys,wingertcnn,0.7683,0.3991,False,False
+Bagur ephys,transformer_windowed,0.7733,0.4080,False,False
+Bagur ephys,statenet,0.7723,0.4063,False,False
+Bagur ephys,icnet,0.8034,0.4215,False,False
+Bagur 2p,linear,0.4530,0.2160,False,False
+Bagur 2p,linearnonlinear,0.4606,0.2190,False,False
+Bagur 2p,nrf,0.4360,0.2055,False,False
+Bagur 2p,wingertcnn,0.5990,0.2741,False,False
+Bagur 2p,transformer_windowed,0.6423,0.2933,False,False
+Bagur 2p,statenet,0.6165,0.2857,False,False
+Bagur 2p,icnet,0.6222,0.2856,True,False

@@ -1,0 +1,280 @@
+{
+ "ns1": {
+  "N": 119,
+  "n_stimuli": 20,
+  "sound_s": 99.90000000000002,
+  "median_sound_s": 4.995,
+  "median_repeats": 20.0,
+  "max_repeats": 20,
+  "neuron_stim_trials": 47600,
+  "neuron_hours": 3.30225,
+  "dt_ms": 5.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 34,
+  "areas": {
+   "A1": 119
+  }
+ },
+ "ac1_wehr": {
+  "N": 25,
+  "n_stimuli": 51,
+  "sound_s": 1200.4399999999998,
+  "median_sound_s": 25.99,
+  "median_repeats": 2.0,
+  "max_repeats": 25,
+  "neuron_stim_trials": 1249,
+  "neuron_hours": 1.9589722222222223,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": true,
+  "F": 53,
+  "areas": {
+   "": 25
+  }
+ },
+ "ac1_asari": {
+  "N": 39,
+  "n_stimuli": 45,
+  "sound_s": 174.68999999999997,
+  "median_sound_s": 3.99,
+  "median_repeats": 28.0,
+  "max_repeats": 152,
+  "neuron_stim_trials": 10550,
+  "neuron_hours": 0.4036194444444444,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": true,
+  "F": 53,
+  "areas": {
+   "": 39
+  }
+ },
+ "ac1_mgb": {
+  "N": 13,
+  "n_stimuli": 26,
+  "sound_s": 117.32,
+  "median_sound_s": 4.295,
+  "median_repeats": 100.0,
+  "max_repeats": 125,
+  "neuron_stim_trials": 7188,
+  "neuron_hours": 0.09523888888888889,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 53,
+  "areas": {
+   "": 13
+  }
+ },
+ "le": {
+  "N": 445,
+  "n_stimuli": 96,
+  "sound_s": 95.51999999999998,
+  "median_sound_s": 0.985,
+  "median_repeats": 10.0,
+  "max_repeats": 10,
+  "neuron_stim_trials": 412821,
+  "neuron_hours": 11.807333333333334,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 50,
+  "areas": {
+   "NCM/L3": 78,
+   "L2a/b": 123,
+   "CM/L1": 129,
+   "unknown": 115
+  }
+ },
+ "aa2": {
+  "N": 483,
+  "n_stimuli": 117,
+  "sound_s": 231.96499999999992,
+  "median_sound_s": 2.005,
+  "median_repeats": 10.0,
+  "max_repeats": 16,
+  "neuron_stim_trials": 189677,
+  "neuron_hours": 10.153998611111112,
+  "dt_ms": 5.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 32,
+  "areas": {
+   "L": 29,
+   "L1": 17,
+   "L2a": 51,
+   "L2b": 42,
+   "L3": 47,
+   "mld": 136,
+   "OV": 59,
+   "CM": 36,
+   "None": 66
+  }
+ },
+ "aa4": {
+  "N": 1344,
+  "n_stimuli": 539,
+  "sound_s": 1207.3999999999996,
+  "median_sound_s": 2.505,
+  "median_repeats": 10.0,
+  "max_repeats": 12,
+  "neuron_stim_trials": 1651310,
+  "neuron_hours": 95.00788194444445,
+  "dt_ms": 5.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 32,
+  "areas": {
+   "": 1344
+  }
+ },
+ "espejo": {
+  "N": 540,
+  "n_stimuli": 686,
+  "sound_s": 3476.5,
+  "median_sound_s": 5.0,
+  "median_repeats": 1.0,
+  "max_repeats": 24,
+  "neuron_stim_trials": 218229,
+  "neuron_hours": 175.72277777777776,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 18,
+  "areas": {
+   "": 540
+  }
+ },
+ "nat4": {
+  "N": 1116,
+  "n_stimuli": 593,
+  "sound_s": 889.5,
+  "median_sound_s": 1.5,
+  "median_repeats": 1.0,
+  "max_repeats": 20,
+  "neuron_stim_trials": 1031580,
+  "neuron_hours": 275.4975,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 18,
+  "areas": {
+   "A1": 777,
+   "PEG": 339
+  }
+ },
+ "downer": {
+  "N": 561,
+  "n_stimuli": 802,
+  "sound_s": 1604.87,
+  "median_sound_s": 2.02,
+  "median_repeats": 1.0,
+  "max_repeats": 60,
+  "neuron_stim_trials": 868839,
+  "neuron_hours": 246.220375,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 80,
+  "areas": {
+   "AL": 5,
+   "RPB": 60,
+   "ML": 73,
+   "A1": 324,
+   "R": 37,
+   "CPB": 61,
+   "CL": 1
+  }
+ },
+ "wingert": {
+  "N": 2874,
+  "n_stimuli": 4206,
+  "sound_s": 84420.0,
+  "median_sound_s": 20.0,
+  "median_repeats": 1.0,
+  "max_repeats": 35,
+  "neuron_stim_trials": 627008,
+  "neuron_hours": 2324.011111111111,
+  "dt_ms": 10.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 32,
+  "areas": {
+   "PEG": 746,
+   "A1": 2128
+  }
+ },
+ "gosselin_ephys": {
+  "N": 1972,
+  "n_stimuli": 307,
+  "sound_s": 276.30000000000007,
+  "median_sound_s": 0.9,
+  "median_repeats": 12.0,
+  "max_repeats": 12,
+  "neuron_stim_trials": 7264848,
+  "neuron_hours": 151.351,
+  "dt_ms": 5.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 31,
+  "areas": {
+   "CN": 1421,
+   "IC": 551
+  }
+ },
+ "gosselin_ac": {
+  "N": 4217,
+  "n_stimuli": 307,
+  "sound_s": 320.5080000000001,
+  "median_sound_s": 1.044,
+  "median_repeats": 10.0,
+  "max_repeats": 11,
+  "neuron_stim_trials": 12896550,
+  "neuron_hours": 375.4395099999999,
+  "dt_ms": 5.0,
+  "frame_dt_ms": 43.5,
+  "signed": true,
+  "F": 31,
+  "areas": {
+   "AC": 4217
+  }
+ },
+ "bagur_ephys": {
+  "N": 926,
+  "n_stimuli": 140,
+  "sound_s": 210.0,
+  "median_sound_s": 1.5,
+  "median_repeats": 15.0,
+  "max_repeats": 15,
+  "neuron_stim_trials": 1882720,
+  "neuron_hours": 54.016666666666666,
+  "dt_ms": 5.0,
+  "frame_dt_ms": null,
+  "signed": false,
+  "F": 31,
+  "areas": {
+   "IC": 442,
+   "TH": 484
+  }
+ },
+ "bagur_2p": {
+  "N": 29319,
+  "n_stimuli": 140,
+  "sound_s": 208.5722916666667,
+  "median_sound_s": 1.4898020833333334,
+  "median_repeats": 14.0,
+  "max_repeats": 15,
+  "neuron_stim_trials": 57189860,
+  "neuron_hours": 1698.6475053819445,
+  "dt_ms": 5.0,
+  "frame_dt_ms": 31.697916666666668,
+  "signed": true,
+  "F": 31,
+  "areas": {
+   "AC": 19414,
+   "TH": 3969,
+   "IC": 5936
+  }
+ }
+}
