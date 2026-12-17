@@ -1,0 +1,11 @@
+# Every run of the benchmark figure: each model on each unit, seeds 0-4.
+# Run id = <unit>__<model>__seed<k>. On the four signed units ICNet runs with a linear output
+# (icnet_lin). LN starts from the L run of the same unit and seed, so L runs first.
+units: [ac1_mgb, ac1_wehr, ac1_asari, ns1, aa2, le, aa4, downer, espejo, nat4,
+        gosselin_ephys, gosselin_ac, bagur_ephys, bagur_2p, wingert]
+models: [linear, linearnonlinear, nrf, wingertcnn, transformer_windowed, statenet, icnet]
+seeds: [0, 1, 2, 3, 4]
+options:
+  # WingertCNN on Gosselin ephys: per-neuron BatchNorm before the head (without it many
+  # neurons' heads go flat under the shared recipe)
+  gosselin_ephys__wingertcnn: {head_bn: true}
