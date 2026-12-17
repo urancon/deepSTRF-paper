@@ -1,0 +1,213 @@
+"""One fit of one model on one unit and one seed, with the benchmark protocol.
+
+Protocol (identical for every run): AdamW (weight decay 1e-4), batch size per unit, early
+stopping on the raw validation cc; after 25 epochs without a gain of 0.1 % the learning rate
+drops once (x0.2), and 25 more epochs without a new best end the run. No epoch cap. The weights
+of the best validation epoch are restored and saved (best.pt).
+
+Per model (common/models.RECIPE): MSE loss (Poisson for ICNet), lr 1e-3 (4e-4 for ICNet),
+folded L1 on L / LN / NRF, output init at the data's scale. LN is fitted in two stages: the L
+model of the same unit and seed, then its output nonlinearity alone.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time
+from pathlib import Path
+
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, Subset
+
+import deepSTRF
+from deepSTRF.metrics import mse_loss, poisson_loss
+from deepSTRF.metrics.streaming import StreamingCorrcoef
+from deepSTRF.training import Fitter, set_random_seed
+from deepSTRF.utils import frame_pool, neural_collate
+
+from common import data, l1, models
+
+SCHEDULE = dict(monitor="val_cc", mode="max", min_delta=0.0, reduce_lr_on_plateau=True,
+                lr_factor=0.2, lr_patience=25, lr_threshold=1e-3, patience_after_lr_drop=25,
+                patience=50, max_epochs=10 ** 9, track_train_metrics=True)
+SMOKE_SCHEDULE = dict(SCHEDULE, max_epochs=2, patience=2, lr_patience=1, patience_after_lr_drop=1)
+WEIGHT_DECAY = 1e-4
+
+
+def run_id(unit: str, model: str, seed: int) -> str:
+    return f"{unit}__{model}__seed{seed}"
+
+
+def pick_device(device: str = "auto") -> str:
+    if device != "auto":
+        return device
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+class FramePooled(nn.Module):
+    """Imaging units: the model predicts on the 5 ms input grid and its output is averaged
+    onto the imaging frames (fixed, causal averaging matrix from the dataset)."""
+    def __init__(self, model: nn.Module, weights: torch.Tensor):
+        super().__init__()
+        self.model = model
+        self.register_buffer("weights", weights.float(), persistent=False)
+
+    def forward(self, x):
+        return frame_pool(self.model(x), self.weights)
+
+
+def _train_values(u: data.Unit, idx, max_stims=40, max_neurons=400):
+    """Training responses of the first `max_stims` stimuli x `max_neurons` neurons, single trials
+    and trial-averaged (PSTH), NaN removed."""
+    ds, it, sel = u.dataset, u.dataset._iter_idx, u.dataset._selected()
+    trials, psths = [], []
+    for s in idx[:max_stims]:
+        for n in sel[:max_neurons]:
+            r = ds.responses[it[s]][n]
+            if tuple(r.shape) != (1, 1):
+                trials.append(r.flatten())
+                psths.append(r.nanmean(0))
+    cat = lambda xs: (lambda v: v[~v.isnan()])(torch.cat(xs)) if xs else torch.zeros(0)
+    return cat(trials), cat(psths)
+
+
+def base_rate(u: data.Unit, idx) -> float:
+    """Mean training response (floored at 1e-4): the value the output starts at."""
+    trials, _ = _train_values(u, idx)
+    return max(float(trials.mean()), 1e-4) if trials.numel() else 0.05
+
+
+def resp_std(u: data.Unit, idx) -> float:
+    """Std of the training PSTHs: L's BatchNorm gain at init and the scale of the L1 weight."""
+    _, psths = _train_values(u, idx)
+    return float(psths.std())
+
+
+def warm_start_ln(m: nn.Module, l_state: dict, signed: bool) -> None:
+    """Stage 2 of LN starts from the fitted L: same STRF and BatchNorm statistics, BatchNorm output
+    standardised (gamma = +-1, beta = 0), and the double exponential set so that, around the mean
+    drive z = 0, LN predicts what L predicted (value beta_L, slope |gamma_L|): floor
+    b = beta_L - 2|gamma_L| (kept positive for non-negative heads), a = e (beta_L - b),
+    e^k = |gamma_L| / (beta_L - b), s = 0."""
+    missing, unexpected = m.load_state_dict(l_state, strict=False)
+    assert not unexpected and all(k.startswith("readout.activation.") for k in missing), \
+        (missing, unexpected)
+    bn, act = m.readout.bn, m.readout.activation
+    g = l_state["readout.bn.weight"].double()
+    beta = l_state["readout.bn.bias"].double()
+    G = g.abs().clamp_min(1e-8)
+    b = beta - 2 * G
+    if not signed:
+        b = b.clamp_min(1e-6)
+    span = (beta - b).clamp_min(0.25 * G)
+    a, k = math.e * span, torch.log(G / span)
+    with torch.no_grad():
+        bn.weight.copy_(torch.where(g < 0, -1.0, 1.0).to(bn.weight))
+        bn.bias.zero_()
+        act.s.zero_()
+        act.k.copy_(k.to(act.k))
+        if act.non_negative_output:
+            inv = lambda v: v + torch.log(-torch.expm1(-v))       # inverse softplus
+            act._raw_a.copy_(inv(a).to(act._raw_a))
+            act._raw_b.copy_(inv(b.clamp_min(1e-6)).to(act._raw_b))
+        else:
+            act._raw_a.copy_(a.to(act._raw_a))
+            act._raw_b.copy_(b.to(act._raw_b))
+
+
+def load_trained(cfg: dict, state: dict, u: data.Unit) -> nn.Module:
+    """Rebuild a trained model from its config.json and best.pt (for scoring)."""
+    m = models.build(cfg["model"], cfg["tier"], cfg["F"], cfg["N"], cfg["dt_ms"],
+                     signed=cfg["signed"], audio_fs=cfg.get("audio_fs"), head_bn=cfg["head_bn"])
+    m.load_state_dict(state)
+    return FramePooled(m, u.frame_pool) if u.frame_pool is not None else m
+
+
+def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_from=None,
+        head_bn: bool = False, device: str = "auto") -> dict:
+    """Train `model` on `unit` with `seed`; writes out_dir/{best.pt, history.json, config.json}.
+    `model` is a benchmark model name; on signed units "icnet" becomes "icnet_lin".
+    LN (`linearnonlinear`) needs `warm_from` = the output folder of the L run of the same
+    unit and seed."""
+    out = Path(out_dir)
+    model = models.model_for(unit, model)
+    recipe = models.RECIPE[model]
+    if recipe.get("two_stage") and warm_from is None:
+        raise ValueError(f"LN is fitted from its L run: pass warm_from = the output folder of "
+                         f"{run_id(unit, 'linear', seed)}")
+    device = pick_device(device)
+    t0 = time.time()
+    u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS)
+    info = u.info
+    set_random_seed(seed)
+    rate, rstd = base_rate(u, u.train), resp_std(u, u.train0)
+    audio_fs = info.wav_fs if model in models.WAVEFORM_MODELS else None
+
+    m = models.build(model, info.tier, u.F, u.N, info.dt_ms, signed=info.signed,
+                     audio_fs=audio_fs, head_bn=head_bn)
+    models.init_output(m, model, rate, rstd, info.signed)
+    net = m
+    if model == "statenet":
+        net = models.chunked(net, info.chunks)
+    if u.frame_pool is not None:
+        net = FramePooled(net, u.frame_pool)
+
+    base_loss = mse_loss if recipe["loss"] == "mse" else \
+        (lambda p, g, **kw: poisson_loss(p, g, log_input=False, **kw))
+    loss_fn, lam = base_loss, None
+    if recipe["l1"] is not None:
+        loss_fn, lam = l1.add_to_loss(base_loss, m, recipe["l1"], rstd ** 2)
+    params = m.parameters()
+    lr = recipe["lr"]
+    wd = WEIGHT_DECAY
+    if recipe.get("two_stage"):
+        warm_start_ln(m, torch.load(Path(warm_from) / "best.pt", map_location="cpu"),
+                      info.signed)
+        for p in m.parameters():
+            p.requires_grad_(False)
+        for p in m.readout.activation.parameters():
+            p.requires_grad_(True)
+        params, wd = m.readout.activation.parameters(), 0.0
+    optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=wd)
+
+    loader = lambda idx, shuffle: DataLoader(Subset(u.dataset, idx), batch_size=info.batch_size,
+                                             shuffle=shuffle, collate_fn=neural_collate)
+    out.mkdir(parents=True, exist_ok=True)
+    cfg = dict(run=run_id(unit, model, seed), unit=unit, model=model, seed=seed, tier=info.tier,
+               F=u.F, N=u.N, dt_ms=info.dt_ms, signed=info.signed, head_bn=head_bn,
+               audio_fs=audio_fs, batch_size=info.batch_size, chunks=info.chunks,
+               loss=recipe["loss"], lr=lr, weight_decay=wd, l1_rel=recipe["l1"], l1_lambda=lam,
+               two_stage=bool(recipe.get("two_stage")),
+               warm_from=str(warm_from) if warm_from else None, base_rate=rate, resp_std=rstd,
+               stim_scale=u.stim_scale, n_train=len(u.train), n_val=len(u.val),
+               n_test=len(u.test), params=sum(p.numel() for p in m.parameters()),
+               smoke=smoke, device=device, deepstrf=deepSTRF.__version__)
+    fitter = Fitter(net, loader(u.train, True), loader(u.val, False), loss_fn=loss_fn,
+                    optimizer=optimizer, device=device, ckpt_path=out / "_best_net.pt",
+                    val_metrics={"cc": StreamingCorrcoef(),
+                                 "cc_norm": StreamingCorrcoef("schoppe")},
+                    **(SMOKE_SCHEDULE if smoke else SCHEDULE))
+    hist = fitter.fit()
+    torch.save(m.state_dict(), out / "best.pt")      # best-on-val weights, restored by Fitter
+    (out / "_best_net.pt").unlink(missing_ok=True)
+    vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
+           for h in hist]
+    cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
+                                                 if math.isfinite(vcc[i]) else -1e9),
+               minutes=round((time.time() - t0) / 60, 2))
+    json.dump(_jsonable(hist), open(out / "history.json", "w"))
+    json.dump(cfg, open(out / "config.json", "w"), indent=1)
+    return cfg
+
+
+def _jsonable(o):
+    if isinstance(o, torch.Tensor):
+        return float(o.nanmedian()) if o.numel() > 1 else float(o)
+    if isinstance(o, dict):
+        return {k: _jsonable(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_jsonable(v) for v in o]
+    return o
