@@ -1,0 +1,15 @@
+[project]
+name = "deepstrf-paper"
+version = "0.1.0"
+description = "Code reproducing the results figures of the deepSTRF paper"
+requires-python = ">=3.10"
+dependencies = ["deepSTRF==0.1.2", "pyyaml", "pandas", "matplotlib"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+markers = [
+  "data: needs local datasets (set DEEPSTRF_DATA)",
+  "slow: long-running",
+]

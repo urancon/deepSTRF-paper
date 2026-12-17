@@ -1,0 +1,19 @@
+# never in this repo: data, checkpoints, archives, run outputs
+*.pt
+*.pth
+*.npy
+*.npz
+*.mat
+*.h5
+*.nwb
+*.wav
+*.zip
+*.tgz
+*.tar*
+*.rar
+data/
+runs/
+wandb/
+__pycache__/
+*.egg-info/
+.DS_Store
