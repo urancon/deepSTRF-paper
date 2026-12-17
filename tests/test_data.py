@@ -1,0 +1,56 @@
+"""Unit builders: same neurons, split sizes and input scaling as the trained benchmark."""
+import json
+from pathlib import Path
+
+import pytest
+
+from common import data
+
+REF = json.load(open(Path(__file__).parent / "ref_units.json"))
+SMALL = ["ns1", "ac1_wehr", "ac1_asari", "ac1_mgb", "aa2", "le"]
+
+
+def test_unit_table():
+    assert sorted(data.UNITS) == sorted(REF) or set(REF) <= set(data.UNITS)
+    assert len(data.UNITS) == 15
+    for u, ref in REF.items():
+        info = data.UNITS[u]
+        assert (info.tier, info.batch_size, info.signed, info.chunks) == \
+            (ref["tier"], ref["bs"], ref["signed"], ref["chunks"]), u
+
+
+def test_unknown_unit():
+    with pytest.raises(KeyError, match="unknown unit"):
+        data.build("nope", 0)
+
+
+def test_missing_stimulus_raises():
+    class DS:
+        _iter_idx = [0, 1]
+        stim_meta = [{"name": "a"}, {"name": "b"}]
+    doc = {"key": ["name"], "test": [["c"]], "seeds": {"0": {"train": [["a"]], "val": [["b"]]}}}
+    with pytest.raises(KeyError, match="ns1.*'c'"):
+        data._resolve("ns1", DS(), doc, 0)
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("unit", SMALL)
+def test_build_matches_training(unit):
+    ref = REF[unit]
+    for seed in (0, 3):
+        u = data.build(unit, seed)
+        n_tr, n_va, n_te = ref["sizes"][str(seed)]
+        n_drop = len(u.dropped)
+        assert len(u.train) + len(u.val) + len(u.test) + n_drop == n_tr + n_va + n_te
+        if unit != "aa2":
+            assert (len(u.train), len(u.val), len(u.test)) == (n_tr, n_va, n_te)
+        assert u.N == ref["N"] and u.F == ref["F"]
+        assert u.stim_scale == pytest.approx(ref["stim_std"], rel=1e-5)
+
+
+@pytest.mark.data
+def test_smoke_is_small_and_full_is_full():
+    s = data.build("ns1", 0, smoke=True)
+    assert len(s.train) <= 4 and len(s.val) <= 2 and len(s.test) <= 2 and 0 < s.N <= 32
+    f = data.build("ns1", 0)
+    assert (len(f.train), len(f.val), len(f.test)) == (14, 3, 3) and f.N == 119

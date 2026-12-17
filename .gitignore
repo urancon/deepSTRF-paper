@@ -17,3 +17,4 @@ wandb/
 __pycache__/
 *.egg-info/
 .DS_Store
+data_paths.json

@@ -10,6 +10,6 @@ dev = ["pytest"]
 
 [tool.pytest.ini_options]
 markers = [
-  "data: needs local datasets (set DEEPSTRF_DATA)",
+  "data: needs datasets (PAPER_DATA_TESTS=1, paths in data_paths.json)",
   "slow: long-running",
 ]

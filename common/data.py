@@ -1,0 +1,292 @@
+"""The 15 benchmark units: which dataset, which loader settings, which split.
+
+A *unit* is one population model's data: one dataset (or two pooled, for NAT4 A1+PEG and
+Downer TIMIT+mVocs) with its neuron selection, its frozen train/val/test split and its input
+scaling. ``build(unit, seed)`` returns everything a fit needs.
+
+Dataset locations: ``data_paths.json`` at the repo root (or the file named by the env var
+``DEEPSTRF_PAPER_DATA``) maps a dataset key (``ns1``, ``nat4``, ...) to a local folder.
+A key that is absent is downloaded by deepSTRF into its default cache (``download=True``);
+the CRCNS datasets (AA2, AA4, AC1) need a free CRCNS account for that.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+import torch
+
+REPO = Path(__file__).resolve().parents[1]
+SPLITS = REPO / "splits"
+
+
+# ------------------------------------------------------------------------------- units
+@dataclass(frozen=True)
+class UnitInfo:
+    dt_ms: float                 # model time step (ms); for imaging units the fine input step
+    tier: str                    # model size: S < 10 <= M < 100 <= L < 1000 <= XL neuron-hours
+    batch_size: int              # 1 below 100 training stimuli, 16 up to 1000, 32 above
+    signed: bool = False         # signed targets (membrane potential, deconvolved calcium)
+    gated: bool = False          # report only neurons with Sahani-Linden SNR > 0.01
+    chunks: int = 1              # StateNet trains on sequences cut in `chunks` pieces
+    wav_fs: Optional[int] = None  # waveform rate fed to ICNet
+    frame_dt_ms: Optional[float] = None  # imaging frame period (responses), fine input at dt_ms
+
+
+UNITS: dict[str, UnitInfo] = {
+    "ns1":            UnitInfo(5.0, "S", 1, wav_fs=48000),
+    "ac1_wehr":       UnitInfo(10.0, "S", 1, signed=True, wav_fs=96000),
+    "ac1_asari":      UnitInfo(10.0, "S", 1, signed=True, wav_fs=96000),
+    "ac1_mgb":        UnitInfo(10.0, "S", 1, wav_fs=96000),
+    "aa2":            UnitInfo(5.0, "M", 1, wav_fs=32000),
+    "le":             UnitInfo(10.0, "M", 1, wav_fs=48000),
+    "aa4":            UnitInfo(5.0, "M", 16, gated=True, wav_fs=24000),
+    "espejo":         UnitInfo(10.0, "L", 16, wav_fs=44100),
+    "nat4":           UnitInfo(10.0, "L", 16, wav_fs=44100),
+    "downer":         UnitInfo(10.0, "L", 16, wav_fs=16000),
+    "wingert":        UnitInfo(10.0, "XL", 32, chunks=4, wav_fs=44100),
+    "gosselin_ephys": UnitInfo(5.0, "L", 16, gated=True, wav_fs=128000),
+    "gosselin_ac":    UnitInfo(5.0, "L", 16, signed=True, gated=True, wav_fs=128000,
+                               frame_dt_ms=43.5),
+    "bagur_ephys":    UnitInfo(5.0, "M", 1, gated=True, wav_fs=128000),
+    "bagur_2p":       UnitInfo(5.0, "XL", 1, signed=True, gated=True, wav_fs=128000,
+                               frame_dt_ms=31.7),
+}
+
+# The training-time AA2 loader listed 12 sounds twice (the second entry holding one neuron's
+# copy of the recording). deepSTRF 0.1.2 lists each sound once, so these split entries no longer
+# exist and are dropped. Two of them were test entries; their sounds are training sounds.
+AA2_DROPPED: set = set()     # filled from the export, see tests/ref_units.json
+
+
+@dataclass
+class Unit:
+    name: str
+    info: UnitInfo
+    dataset: object
+    train: list[int]             # iteration positions (dataset[i])
+    val: list[int]
+    test: list[int]
+    stim_scale: Optional[float]  # spectrograms were divided by this (None for waveforms)
+    frame_pool: Optional[torch.Tensor] = None   # (T_frames, T_fine) for imaging units
+    dropped: list = field(default_factory=list)  # split keys absent from this loader
+    train0: list[int] = field(default_factory=list)  # seed-0 training set (fixed statistics)
+
+    @property
+    def N(self) -> int:
+        return len(self.dataset._selected())
+
+    @property
+    def F(self) -> int:
+        return int(self.dataset.stims[0].shape[-2])
+
+    def cell_ids(self) -> list[str]:
+        ds = self.dataset
+        return [str(ds.nrn_meta[i].get("cell_id", i)) for i in ds._selected()]
+
+
+# ------------------------------------------------------------------------- data paths
+def data_paths() -> dict:
+    p = Path(os.environ.get("DEEPSTRF_PAPER_DATA", REPO / "data_paths.json"))
+    return json.load(open(p)) if p.exists() else {}
+
+
+def _loc(key: str) -> dict:
+    path = data_paths().get(key)
+    return dict(path=path, download=path is None)
+
+
+# ----------------------------------------------------------------------- dataset recipes
+def _datasets(unit: str, waveform: bool):
+    """The deepSTRF dataset(s) of a unit, with the benchmark's loader settings."""
+    from deepSTRF.datasets.audio import (ns1, nat4, espejo, wingert2026, crcns_aa2, crcns_aa4,
+                                         crcns_ac1, downer2025, le_2025, gosselin2025, bagur2025)
+    fs = UNITS[unit].wav_fs
+    w = dict(return_waveform=True, audio_fs=fs) if waveform else {}
+    if unit == "ns1":
+        return ns1.NS1Dataset(smooth=True, dt_ms=5.0, **_loc("ns1"), **w)
+    if unit == "nat4":
+        kw = dict(subset="all", **_loc("nat4"), **w)
+        return nat4.NAT4Dataset(area="A1", **kw), nat4.NAT4Dataset(area="PEG", **kw)
+    if unit == "espejo":
+        return espejo.EspejoDataset(stimuli="nat", subset="all", dt_ms=10.0, **_loc("espejo"), **w)
+    if unit == "wingert":
+        return wingert2026.Wingert2026Dataset(area=("A1", "PEG"), subset="all", dt_ms=10.0,
+                                              log_compress=True, log_offset=-1.0,
+                                              **_loc("wingert"), **w)
+    if unit == "aa2":
+        return crcns_aa2.CRCNSAA2Dataset(smooth=True, dt_ms=5,
+                                         areas=("Field_L", "mld", "OV", "CM", "None"),
+                                         stimuli=("conspecific", "flatrip", "songrip"),
+                                         **_loc("aa2"), **w)
+    if unit == "aa4":
+        return crcns_aa4.CRCNSAA4Dataset(smooth=True, dt_ms=5, animals="all",
+                                         stimuli=("song", "call", "mlnoise"), **_loc("aa4"), **w)
+    if unit.startswith("ac1_"):
+        exp, site = {"ac1_wehr": ("wehr", "A1"), "ac1_asari": ("asari", "A1"),
+                     "ac1_mgb": ("asari", "MGB")}[unit]
+        return crcns_ac1.CRCNSAC1Dataset(experimenter=(exp,), sites=(site,), dt_ms=10.0,
+                                         smooth=True,
+                                         asari_level="segment" if exp == "asari" else "sequence",
+                                         **_loc("ac1"), **w)
+    if unit == "downer":
+        kw = dict(dt_ms=10.0, n_mels=80, compression="log1p", spec_zscore=True, window_ms=25.0,
+                  fmax=8000, smooth=False, **_loc("downer"),
+                  **(w if waveform else dict(audio_fs=16000)))
+        return (downer2025.Downer2025Dataset(stimuli="timit", **kw),
+                downer2025.Downer2025Dataset(stimuli="mvocs", **kw))
+    if unit == "le":
+        return le_2025.Le2025Dataset(experiment="nat8b", dt_ms=10.0, n_bands=50, fmin=1000.0,
+                                     fmax=8000.0, window_ms=10.0, smooth=True,
+                                     compute_reliability=False, **_loc("le"), **w)
+    if unit in ("gosselin_ephys", "gosselin_ac"):
+        ac = unit == "gosselin_ac"
+        kw = dict(areas=("AC",) if ac else ("CN", "IC"), **_loc("gosselin"), **w)
+        if not ac:
+            kw["dt_ms"] = 5
+        elif not waveform:
+            kw["fine_dt_ms"] = 5.0
+        return gosselin2025.Gosselin2025Dataset(**kw)
+    if unit in ("bagur_ephys", "bagur_2p"):
+        tp = unit == "bagur_2p"
+        kw = dict(areas=("AC", "TH", "IC") if tp else ("IC", "TH"),
+                  method="2p" if tp else "ephys", **_loc("bagur"), **w)
+        if tp and not waveform:
+            kw["fine_dt_ms"] = 5.0
+        return bagur2025.Bagur2025Dataset(**kw)
+    raise KeyError(f"unknown unit {unit!r}; units are {sorted(UNITS)}")
+
+
+def _pool_neurons(a, b):
+    """NAT4: A1 and PEG heard the same sounds -> one dataset with both areas' auditory neurons."""
+    assert [m["name"] for m in a.stim_meta] == [m["name"] for m in b.stim_meta]
+    ka = [i for i, m in enumerate(a.nrn_meta) if m.get("auditory")]
+    kb = [i for i, m in enumerate(b.nrn_meta) if m.get("auditory")]
+    tag = lambda m, area: {**m, "area": m.get("area", area)}
+    a.nrn_meta = [tag(a.nrn_meta[i], "A1") for i in ka] + [tag(b.nrn_meta[i], "PEG") for i in kb]
+    a.responses = [[a.responses[s][i] for i in ka] + [b.responses[s][i] for i in kb]
+                   for s in range(len(a.responses))]
+    a.N_neurons = len(a.nrn_meta)
+    a.I = []
+    a._invalidate_nrn_masks()
+    return a
+
+
+def _pool_stimuli(a, b):
+    """Downer: the same neurons heard TIMIT and monkey vocalisations -> one stimulus list;
+    neurons = the union of the authors' two well-tuned lists."""
+    from deepSTRF.datasets.audio.downer2025 import (AHMED2025_WELL_TUNED_TIMIT,
+                                                    AHMED2025_WELL_TUNED_MVOCS)
+    assert [m["cell_id"] for m in a.nrn_meta] == [m["cell_id"] for m in b.nrn_meta]
+    for m in a.stim_meta:
+        m["stim_class"] = "timit"
+    for m in b.stim_meta:
+        m["stim_class"] = "mvocs"
+    a.stims = list(a.stims) + list(b.stims)
+    a.responses = list(a.responses) + list(b.responses)
+    a.stim_meta = list(a.stim_meta) + list(b.stim_meta)
+    a._invalidate_nrn_masks()
+    cohort = set(AHMED2025_WELL_TUNED_TIMIT) | set(AHMED2025_WELL_TUNED_MVOCS)
+    a.select_population([i for i, m in enumerate(a.nrn_meta) if m.get("cell_id") in cohort])
+    return a
+
+
+def load_dataset(unit: str, waveform: bool = False):
+    """The unit's dataset with its neuron selection (no split, no scaling)."""
+    if unit not in UNITS:
+        raise KeyError(f"unknown unit {unit!r}; units are {sorted(UNITS)}")
+    ds = _datasets(unit, waveform)
+    if unit == "nat4":
+        ds = _pool_neurons(*ds)
+    elif unit == "downer":
+        ds = _pool_stimuli(*ds)
+    elif unit == "aa2":
+        aa1 = set(json.load(open(REPO / "benchmark" / "aa1_cells.json")))
+        for m in ds.nrn_meta:
+            m["in_aa1"] = m.get("cell_id") in aa1
+    return ds
+
+
+# ------------------------------------------------------------------------------ splits
+def _resolve(unit: str, ds, doc: dict, seed: int):
+    """Map the frozen split's stimulus keys onto this loader's iteration positions."""
+    ks = doc["key"]
+    pos = {}
+    for i, a in enumerate(ds._iter_idx):
+        k = tuple(str(ds.stim_meta[a].get(f)) for f in ks)
+        if k in pos:
+            raise KeyError(f"{unit}: stimulus key {k} appears twice in this loader")
+        pos[k] = i
+    dropped = []
+
+    def look(keys):
+        out = []
+        for k in keys:
+            k = tuple(str(v) for v in k)
+            if k in pos:
+                out.append(pos[k])
+            elif unit == "aa2" and k[0] in AA2_DROPPED:
+                dropped.append(k)
+            else:
+                raise KeyError(f"{unit}: split stimulus {k} not found in the loader")
+        return out
+    s = doc["seeds"][str(seed)]
+    return look(s["train"]), look(s["val"]), look(doc["test"]), dropped
+
+
+def _smoke(ds, train, val, test, n_stim=(4, 2, 2), n_neurons=32):
+    """A tiny version of the unit: a few stimuli, and neurons that have data on them."""
+    train, val, test = train[:n_stim[0]], val[:n_stim[1]], test[:n_stim[2]]
+    masks = ds.nrn_masks                                   # (S, N_full) bool
+    stim = lambda its: [ds._iter_idx[i] for i in its]
+    seen_tr = masks[stim(train)].any(0)
+    seen_te = masks[stim(test)].any(0)
+    keep = [n for n in ds._selected() if seen_tr[n] and seen_te[n]][:n_neurons]
+    ds.select_population(keep)
+    return train, val, test
+
+
+def _scale_spectrograms(ds, train0, val0) -> float:
+    """Divide every spectrogram by ONE std over the seed-0 train + val stimuli (no centring:
+    zero stays silence, which the models' causal zero padding relies on)."""
+    stims = sorted({ds._iter_idx[i] for i in list(train0) + list(val0)})
+    st = ds.standardize_stims(stim_indices=stims, per_band=False)
+    shift = float(st["mean"]) / float(st["std"])           # undo the centring
+    for i in range(len(ds.stims)):
+        ds.stims[i] = ds.stims[i] + shift
+    return float(st["std"])
+
+
+def _pad_waveforms_to_fine_grid(unit: str, ds) -> torch.Tensor:
+    """Imaging units under ICNet: the waveform is zero-padded to the fine (5 ms) grid of the
+    spectrogram version, whose frame-pooling matrix is returned."""
+    fine = _datasets(unit, waveform=False)
+    W = fine.frame_pool_weights
+    hop = round(UNITS[unit].wav_fs * UNITS[unit].dt_ms / 1000)
+    n = W.shape[1] * hop
+    for i, x in enumerate(ds.stims):
+        assert x.shape[-1] <= n, (unit, i, tuple(x.shape), n)
+        ds.stims[i] = torch.nn.functional.pad(x, (0, n - x.shape[-1]))
+    return W
+
+
+def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> Unit:
+    """Everything a fit needs: dataset (scaled), split of `seed`, frame pooling."""
+    info = UNITS[unit] if unit in UNITS else None
+    if info is None:
+        raise KeyError(f"unknown unit {unit!r}; units are {sorted(UNITS)}")
+    doc = json.load(open(SPLITS / f"{unit}.json"))
+    ds = load_dataset(unit, waveform)
+    train, val, test, dropped = _resolve(unit, ds, doc, seed)
+    tr0, va0, _, _ = _resolve(unit, ds, doc, 0)
+    scale = None if waveform else _scale_spectrograms(ds, tr0, va0)
+    W = None
+    if info.frame_dt_ms is not None:
+        W = _pad_waveforms_to_fine_grid(unit, ds) if waveform else ds.frame_pool_weights
+    if smoke:
+        train, val, test = _smoke(ds, train, val, test)
+        tr0 = tr0[:len(train)]
+    return Unit(unit, info, ds, train, val, test, scale, W, dropped, list(tr0))
