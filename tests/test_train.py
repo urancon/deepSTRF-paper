@@ -61,3 +61,17 @@ def test_two_stage_ln_trains_only_the_head(tmp_path):
     sd_l = torch.load(tmp_path / "l" / "best.pt", map_location="cpu")
     sd_ln = torch.load(tmp_path / "ln" / "best.pt", map_location="cpu")
     assert torch.equal(sd_l["readout.strf.kernel.weight"], sd_ln["readout.strf.kernel.weight"])
+
+
+def test_waveform_models_never_train_on_mps(monkeypatch):
+    """PyTorch's MPS backward of ICNet's long 1-D convolutions is wrong (first encoder layer
+    gradient off by ~100% on 15 s of 96 kHz audio), so ICNet trains on CPU on a Mac."""
+    from common import train
+    monkeypatch.setattr(train.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(train.torch.backends.mps, "is_available", lambda: True)
+    assert train.pick_device("auto") == "mps"
+    assert train.pick_device("auto", model="statenet") == "mps"
+    assert train.pick_device("auto", model="icnet") == "cpu"
+    assert train.pick_device("auto", model="icnet_lin") == "cpu"
+    with pytest.raises(ValueError, match="MPS"):
+        train.pick_device("mps", model="icnet")

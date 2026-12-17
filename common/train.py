@@ -15,6 +15,7 @@ import json
 import math
 import time
 from pathlib import Path
+from typing import Optional
 
 import torch
 from torch import nn
@@ -39,12 +40,18 @@ def run_id(unit: str, model: str, seed: int) -> str:
     return f"{unit}__{model}__seed{seed}"
 
 
-def pick_device(device: str = "auto") -> str:
+def pick_device(device: str = "auto", model: Optional[str] = None) -> str:
+    """cuda, else mps, else cpu. Waveform models (ICNet) never train on MPS: PyTorch's MPS
+    backward of their long 1-D convolutions returns wrong gradients (the first encoder layer's
+    is off by ~100% on 15 s of 96 kHz audio; the forward pass is exact)."""
+    wav = model in models.WAVEFORM_MODELS
+    if device == "mps" and wav:
+        raise ValueError(f"{model} cannot train on MPS (wrong conv1d gradients); use cpu or cuda")
     if device != "auto":
         return device
     if torch.cuda.is_available():
         return "cuda"
-    return "mps" if torch.backends.mps.is_available() else "cpu"
+    return "mps" if torch.backends.mps.is_available() and not wav else "cpu"
 
 
 class FramePooled(nn.Module):
@@ -138,7 +145,7 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
     if recipe.get("two_stage") and warm_from is None:
         raise ValueError(f"LN is fitted from its L run: pass warm_from = the output folder of "
                          f"{run_id(unit, 'linear', seed)}")
-    device = pick_device(device)
+    device = pick_device(device, model)
     t0 = time.time()
     u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS)
     info = u.info
