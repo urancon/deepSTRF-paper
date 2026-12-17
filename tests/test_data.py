@@ -67,3 +67,11 @@ def test_imaging_waveforms_cover_the_fine_grid(unit):
     u = data.build(unit, 0, smoke=True, waveform=True)
     hop = round(u.info.wav_fs * u.info.dt_ms / 1000)
     assert {x.shape[-1] for x in u.dataset.stims} == {u.frame_pool.shape[1] * hop}
+
+
+@pytest.mark.data
+def test_builds_of_one_unit_share_the_dataset():
+    a, b = data.build("ns1", 0), data.build("ns1", 1)
+    assert a.dataset is b.dataset and a.stim_scale == b.stim_scale and a.test == b.test
+    s = data.build("ns1", 0, smoke=True)
+    assert s.dataset is not a.dataset and s.N <= 32 < data.build("ns1", 2).N

@@ -33,7 +33,7 @@ def _run(unit: str, model: str, seed: int) -> Run:
 
 
 def runs(unit: Optional[str] = None, model: Optional[str] = None) -> list[Run]:
-    out = [_run(u, m, s) for u in SPEC["units"] for s in SPEC["seeds"] for m in SPEC["models"]]
+    out = [_run(u, m, s) for u in SPEC["units"] for m in SPEC["models"] for s in SPEC["seeds"]]
     return [r for r in out if (unit is None or r.unit == unit)
             and (model is None or r.model in (model, model_for(r.unit, model)))]
 

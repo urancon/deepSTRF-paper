@@ -42,3 +42,11 @@ def test_smoke_train_then_evaluate(tmp_path):
     assert (tmp_path / "ns1__statenet__seed0" / "neurons.csv").exists()
     assert 0 < len(df) <= 32 and set(df.columns) >= {"unit", "model", "seed", "cell_id",
                                                      "raw_cc", "cc_norm"}
+
+
+def test_runs_go_model_by_model_within_a_unit():
+    """One dataset build serves every seed of a model (data.build caches the last unit)."""
+    ids = runs.run_ids(unit="ns1")
+    assert ids[:6] == [f"ns1__linear__seed{k}" for k in range(5)] + ["ns1__linearnonlinear__seed0"]
+    pos = {i: k for k, i in enumerate(runs.run_ids())}
+    assert all(pos[r.after] < pos[r.id] for r in runs.runs() if r.after)

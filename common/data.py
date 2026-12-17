@@ -11,6 +11,8 @@ the CRCNS datasets (AA2, AA4, AC1) need a free CRCNS account for that.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import json
 import os
 from dataclasses import dataclass, field
@@ -285,14 +287,14 @@ def _resample_waveforms(ds, fs_in: int, fs_out: int) -> None:
         ds.stims[i] = torchaudio.functional.resample(x, fs_in, fs_out)
 
 
-def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> Unit:
-    """Everything a fit needs: dataset (scaled), split of `seed`, frame pooling."""
-    info = UNITS[unit] if unit in UNITS else None
-    if info is None:
-        raise KeyError(f"unknown unit {unit!r}; units are {sorted(UNITS)}")
+@functools.lru_cache(maxsize=1)
+def _prepared(unit: str, waveform: bool):
+    """The unit's dataset with its seed-independent processing (input scale from the seed-0
+    train + val stimuli, imaging padding, resampling). Cached: consecutive runs of one unit
+    and input type build it once. Callers must not modify it."""
+    info = UNITS[unit]
     doc = json.load(open(SPLITS / f"{unit}.json"))
     ds = load_dataset(unit, waveform)
-    train, val, test, dropped = _resolve(unit, ds, doc, seed)
     tr0, va0, _, _ = _resolve(unit, ds, doc, 0)
     scale = None if waveform else _scale_spectrograms(ds, tr0, va0)
     W = None
@@ -300,7 +302,18 @@ def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> 
         W = _pad_waveforms_to_fine_grid(unit, ds) if waveform else ds.frame_pool_weights
     if waveform and info.load_fs:
         _resample_waveforms(ds, info.load_fs, info.wav_fs)
+    return ds, doc, scale, W, list(tr0)
+
+
+def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> Unit:
+    """Everything a fit needs: dataset (scaled), split of `seed`, frame pooling."""
+    info = UNITS[unit] if unit in UNITS else None
+    if info is None:
+        raise KeyError(f"unknown unit {unit!r}; units are {sorted(UNITS)}")
+    ds, doc, scale, W, tr0 = _prepared(unit, waveform)
+    train, val, test, dropped = _resolve(unit, ds, doc, seed)
     if smoke:
+        ds = copy.deepcopy(ds)
         train, val, test = _smoke(ds, train, val, test)
         tr0 = tr0[:len(train)]
-    return Unit(unit, info, ds, train, val, test, scale, W, dropped, list(tr0))
+    return Unit(unit, info, ds, train, val, test, scale, W, dropped, tr0)
