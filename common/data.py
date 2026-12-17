@@ -56,10 +56,11 @@ UNITS: dict[str, UnitInfo] = {
                                frame_dt_ms=31.7),
 }
 
-# The training-time AA2 loader listed 12 sounds twice (the second entry holding one neuron's
-# copy of the recording). deepSTRF 0.1.2 lists each sound once, so these split entries no longer
-# exist and are dropped. Two of them were test entries; their sounds are training sounds.
-AA2_DROPPED: set = set()     # filled from the export, see tests/ref_units.json
+# The training-time AA2 loader listed 12 sounds twice: once as the 'songrip' stimulus it is, and
+# once more typed 'conspecific', holding one neuron's copy of the recording. deepSTRF 0.1.2 lists
+# each sound once, so those 12 split entries no longer exist and are dropped. Two of them were
+# test entries; their sounds are training sounds.
+DROPPED_DUPLICATE_UNITS = {"aa2"}
 
 
 @dataclass
@@ -221,6 +222,7 @@ def _resolve(unit: str, ds, doc: dict, seed: int):
             raise KeyError(f"{unit}: stimulus key {k} appears twice in this loader")
         pos[k] = i
     dropped = []
+    names = {k[0] for k in pos}
 
     def look(keys):
         out = []
@@ -228,8 +230,8 @@ def _resolve(unit: str, ds, doc: dict, seed: int):
             k = tuple(str(v) for v in k)
             if k in pos:
                 out.append(pos[k])
-            elif unit == "aa2" and k[0] in AA2_DROPPED:
-                dropped.append(k)
+            elif unit in DROPPED_DUPLICATE_UNITS and k[0] in names:
+                dropped.append(k)          # the sound itself is in the loader, under its own type
             else:
                 raise KeyError(f"{unit}: split stimulus {k} not found in the loader")
         return out

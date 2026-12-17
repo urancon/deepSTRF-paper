@@ -61,6 +61,7 @@ seed-to-seed variation, for these reasons:
 - **CRCNS AA2 duplicates.** The loader used for training listed 12 sounds twice (the second entry
   holding one neuron's copy of a recording); deepSTRF 0.1.2 lists each sound once. Those 12 split
   entries no longer exist (2 of them were test entries whose sound is a training sound), so the
-  AA2 test set has 27 sounds instead of 29.
+  AA2 test set has 27 sounds instead of 29, and the input scale (one std over the training and
+  validation sounds) is 2 % lower.
 - **Espejo 2019 test sound `Oxford_male2b`** contains an excerpt of a training sound. The split is
   kept as trained.
