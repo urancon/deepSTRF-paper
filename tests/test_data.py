@@ -75,3 +75,14 @@ def test_builds_of_one_unit_share_the_dataset():
     assert a.dataset is b.dataset and a.stim_scale == b.stim_scale and a.test == b.test
     s = data.build("ns1", 0, smoke=True)
     assert s.dataset is not a.dataset and s.N <= 32 < data.build("ns1", 2).N
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("unit", ["ac1_wehr", "ac1_mgb"])
+def test_smoke_split_stays_valid_when_stimuli_drop_out(unit):
+    """Keeping 32 neurons can hide stimuli none of them heard: the split must follow."""
+    u = data.build(unit, 0, smoke=True)
+    n = len(u.dataset)
+    assert u.train and u.test and max(u.train + u.val + u.test) < n
+    for i in u.train + u.val + u.test:
+        u.dataset[i]

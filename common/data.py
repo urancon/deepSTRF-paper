@@ -250,8 +250,10 @@ def _smoke(ds, train, val, test, n_stim=(4, 2, 2), n_neurons=32):
     seen_tr = masks[stim(train)].any(0)
     seen_te = masks[stim(test)].any(0)
     keep = [n for n in ds._selected() if seen_tr[n] and seen_te[n]][:n_neurons]
-    ds.select_population(keep)
-    return train, val, test
+    before = (stim(train), stim(val), stim(test))
+    ds.select_population(keep)                 # may hide stimuli none of `keep` heard
+    pos = {s: i for i, s in enumerate(ds._iter_idx)}
+    return tuple([pos[s] for s in ss if s in pos] for ss in before)
 
 
 def _scale_spectrograms(ds, train0, val0) -> float:
@@ -315,5 +317,5 @@ def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> 
     if smoke:
         ds = copy.deepcopy(ds)
         train, val, test = _smoke(ds, train, val, test)
-        tr0 = tr0[:len(train)]
+        tr0 = list(train)                      # smoke: positions changed with the selection
     return Unit(unit, info, ds, train, val, test, scale, W, dropped, tr0)
