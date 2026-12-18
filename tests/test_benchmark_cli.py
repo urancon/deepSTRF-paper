@@ -1,4 +1,5 @@
 """The benchmark run list: 525 runs, L before LN, the per-unit exceptions."""
+import json
 import subprocess
 import sys
 
@@ -50,3 +51,11 @@ def test_runs_go_model_by_model_within_a_unit():
     assert ids[:6] == [f"ns1__linear__seed{k}" for k in range(5)] + ["ns1__linearnonlinear__seed0"]
     pos = {i: k for k, i in enumerate(runs.run_ids())}
     assert all(pos[r.after] < pos[r.id] for r in runs.runs() if r.after)
+
+
+@pytest.mark.data
+def test_max_epochs_caps_a_full_fit(tmp_path):
+    from benchmark import train
+    train.main(["ns1__linear__seed0", "--max-epochs", "3", "--out", str(tmp_path), "--device", "cpu"])
+    cfg = json.load(open(tmp_path / "ns1__linear__seed0" / "config.json"))
+    assert cfg["epochs"] == 3 and cfg["max_epochs"] == 3 and not cfg["smoke"]

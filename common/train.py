@@ -134,7 +134,7 @@ def load_trained(cfg: dict, state: dict, u: data.Unit) -> nn.Module:
 
 
 def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_from=None,
-        head_bn: bool = False, device: str = "auto") -> dict:
+        head_bn: bool = False, device: str = "auto", max_epochs: Optional[int] = None) -> dict:
     """Train `model` on `unit` with `seed`; writes out_dir/{best.pt, history.json, config.json}.
     `model` is a benchmark model name; on signed units "icnet" becomes "icnet_lin".
     LN (`linearnonlinear`) needs `warm_from` = the output folder of the L run of the same
@@ -191,12 +191,15 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
                warm_from=str(warm_from) if warm_from else None, base_rate=rate, resp_std=rstd,
                stim_scale=u.stim_scale, n_train=len(u.train), n_val=len(u.val),
                n_test=len(u.test), params=sum(p.numel() for p in m.parameters()),
-               smoke=smoke, device=device, deepstrf=deepSTRF.__version__)
+               smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
+    schedule = dict(SMOKE_SCHEDULE if smoke else SCHEDULE)
+    if max_epochs is not None:
+        schedule["max_epochs"] = min(schedule["max_epochs"], max_epochs)
     fitter = Fitter(net, loader(u.train, True), loader(u.val, False), loss_fn=loss_fn,
                     optimizer=optimizer, device=device, ckpt_path=out / "_best_net.pt",
                     val_metrics={"cc": StreamingCorrcoef(),
                                  "cc_norm": StreamingCorrcoef("schoppe")},
-                    **(SMOKE_SCHEDULE if smoke else SCHEDULE))
+                    **schedule)
     hist = fitter.fit()
     torch.save(m.state_dict(), out / "best.pt")      # best-on-val weights, restored by Fitter
     (out / "_best_net.pt").unlink(missing_ok=True)

@@ -20,6 +20,8 @@ def main(argv=None):
     ap.add_argument("--unit")
     ap.add_argument("--model")
     ap.add_argument("--smoke", action="store_true", help="tiny data, 2 epochs (checks only)")
+    ap.add_argument("--max-epochs", type=int, default=None,
+                    help="stop after this many epochs (a short check against the paper's curves)")
     ap.add_argument("--out", default="runs/benchmark")
     ap.add_argument("--device", default="auto")
     a = ap.parse_args(argv)
@@ -35,7 +37,7 @@ def main(argv=None):
         warm = Path(a.out) / r.after if r.after else None
         print(f"----- {r.id}", flush=True)
         cfg = fit(r.unit, r.model, r.seed, out, smoke=a.smoke, warm_from=warm,
-                  head_bn=r.head_bn, device=a.device)
+                  head_bn=r.head_bn, device=a.device, max_epochs=a.max_epochs)
         print(f"{r.id}: {cfg['epochs']} epochs, best {cfg['best_epoch']}, "
               f"{cfg['minutes']} min", flush=True)
 
