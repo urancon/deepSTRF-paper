@@ -8,7 +8,9 @@ python -m benchmark.plot                                  # figure from results/
 python -m benchmark.train --list                          # the 525 run ids, L before LN
 python -m benchmark.train ns1__statenet__seed0            # one run -> runs/benchmark/<id>/
 python -m benchmark.train ns1__statenet__seed0 --smoke    # tiny data, 2 epochs: checks the code
+python -m benchmark.train ns1__statenet__seed0 --max-epochs 60 --out runs/check  # a short run
 python -m benchmark.evaluate ns1__statenet__seed0         # test scores -> runs/benchmark/<id>/neurons.csv
+python -m benchmark.compare runs/benchmark/ns1__statenet__seed0  # curve and score vs the paper's seeds
 python -m benchmark.evaluate --collect --out mine.csv.gz  # every scored run in one table
 python -m benchmark.plot --table mine.csv.gz --out my_figures
 python -m benchmark.evaluate --hub                        # score the 18 published seed-0 models
@@ -29,7 +31,9 @@ python -m benchmark.units_table                           # supplementary datase
 ## Compute
 
 About 685 A100-hours for the 525 runs, 479 of them on Wingert 2026 (whose ICNet needs an 80 GB
-GPU). Without Wingert, about 205 hours; seed 0 only, about 137 hours.
+GPU). Without Wingert, about 205 hours; seed 0 only, about 137 hours. The small datasets (NS1,
+AC1, Le) train on a laptop in minutes to an hour per run. On a Mac, ICNet trains on the CPU:
+PyTorch's MPS backend returns wrong gradients for it (`VALIDATION.md`, section 4).
 
 | dataset | GPU-hours (5 seeds, 7 models) |
 |---|---|
@@ -53,6 +57,7 @@ GPU). Without Wingert, about 205 hours; seed 0 only, about 137 hours.
 
 - `runs.yaml`, `runs.py`: the run list.
 - `results/neurons.csv.gz`: test score of every neuron in every run of the paper.
+- `results/curves.csv.gz`: validation curve (median over neurons, per epoch) of every run of the paper.
 - `results/units.csv`, `figures/units_table.tex`: dataset sizes.
 - `figures/`: the figure (`benchmark_spiders`) and its 16 x 7 values (`spoke_values.csv`).
 - `VALIDATION.md`: how this code was checked against the runs of the paper.
