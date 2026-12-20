@@ -75,3 +75,41 @@ def test_waveform_models_never_train_on_mps(monkeypatch):
     assert train.pick_device("auto", model="icnet_lin") == "cpu"
     with pytest.raises(ValueError, match="MPS"):
         train.pick_device("mps", model="icnet")
+
+
+@pytest.mark.parametrize("l_cfg,ln_kw", [
+    (None, {}),                                                     # L never ran
+    (dict(unit="ns1", seed=0, smoke=True, max_epochs=None), {}),    # L was a smoke run
+    (dict(unit="ns1", seed=0, smoke=False, max_epochs=60), {}),     # L was capped
+    (dict(unit="ns1", seed=1, smoke=False, max_epochs=None), {}),   # another seed
+])
+def test_ln_refuses_a_missing_or_mismatched_l_run(tmp_path, monkeypatch, l_cfg, ln_kw):
+    monkeypatch.setattr(train.data, "build", lambda *a, **kw: pytest.fail("checked too late"))
+    l_dir = tmp_path / "l"
+    l_dir.mkdir()
+    if l_cfg is not None:
+        json.dump(l_cfg, open(l_dir / "config.json", "w"))
+        torch.save({}, l_dir / "best.pt")
+    with pytest.raises(ValueError, match="ns1__linear__seed0"):
+        train.fit("ns1", "linearnonlinear", 0, tmp_path / "ln", warm_from=l_dir, **ln_kw)
+
+
+@pytest.mark.data
+def test_a_killed_run_resumes(tmp_path, monkeypatch):
+    calls = {"n": 0}
+    orig = train.Fitter._train_one_epoch
+
+    def dies_in_epoch_2(self):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise KeyboardInterrupt
+        return orig(self)
+    monkeypatch.setattr(train.Fitter, "_train_one_epoch", dies_in_epoch_2)
+    with pytest.raises(KeyboardInterrupt):
+        train.fit("ns1", "statenet", 0, tmp_path / "sn", smoke=True, device="cpu")
+    first = torch.load(tmp_path / "sn" / "_state.pt", weights_only=False)["history"][0]
+    cfg = train.fit("ns1", "statenet", 0, tmp_path / "sn", smoke=True, device="cpu")
+    hist = json.load(open(tmp_path / "sn" / "history.json"))
+    assert calls["n"] == 3 and cfg["epochs"] == 2           # epoch 0 was not trained again
+    assert hist[0]["train_loss"] == pytest.approx(float(first["train_loss"]))
+    assert not (tmp_path / "sn" / "_state.pt").exists()

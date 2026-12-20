@@ -133,6 +133,23 @@ def load_trained(cfg: dict, state: dict, u: data.Unit) -> nn.Module:
     return FramePooled(m, u.frame_pool) if u.frame_pool is not None else m
 
 
+def _check_l_run(unit, seed, warm_from, smoke, max_epochs):
+    """LN starts from a finished L run of the same unit and seed, trained the same way (smoke,
+    uncapped unless this LN run is capped too). Checked before the data are loaded."""
+    lid = run_id(unit, "linear", seed)
+    cfg_path = Path(warm_from) / "config.json" if warm_from is not None else None
+    if cfg_path is None or not cfg_path.exists() or not (cfg_path.parent / "best.pt").exists():
+        raise ValueError(f"LN is fitted from its L run: train {lid} first (and pass its folder "
+                         f"as warm_from); found no finished run at {warm_from}")
+    c = json.load(open(cfg_path))
+    ok = (c.get("unit") == unit and c.get("seed") == seed and bool(c.get("smoke")) == smoke
+          and (c.get("max_epochs") is None or max_epochs is not None))
+    if not ok:
+        raise ValueError(f"{warm_from} is not a usable {lid} for this LN run (unit "
+                         f"{c.get('unit')}, seed {c.get('seed')}, smoke {c.get('smoke')}, "
+                         f"max_epochs {c.get('max_epochs')})")
+
+
 def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_from=None,
         head_bn: bool = False, device: str = "auto", max_epochs: Optional[int] = None) -> dict:
     """Train `model` on `unit` with `seed`; writes out_dir/{best.pt, history.json, config.json}.
@@ -142,9 +159,8 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
     out = Path(out_dir)
     model = models.model_for(unit, model)
     recipe = models.RECIPE[model]
-    if recipe.get("two_stage") and warm_from is None:
-        raise ValueError(f"LN is fitted from its L run: pass warm_from = the output folder of "
-                         f"{run_id(unit, 'linear', seed)}")
+    if recipe.get("two_stage"):
+        _check_l_run(unit, seed, warm_from, smoke, max_epochs)
     device = pick_device(device, model)
     t0 = time.time()
     u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS)
@@ -195,14 +211,19 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
     schedule = dict(SMOKE_SCHEDULE if smoke else SCHEDULE)
     if max_epochs is not None:
         schedule["max_epochs"] = min(schedule["max_epochs"], max_epochs)
+    state = out / "_state.pt"                   # written every epoch: a killed run resumes
+    if not state.exists():
+        (out / "_best_net.pt").unlink(missing_ok=True)   # no stale best from an older run
     fitter = Fitter(net, loader(u.train, True), loader(u.val, False), loss_fn=loss_fn,
                     optimizer=optimizer, device=device, ckpt_path=out / "_best_net.pt",
+                    state_path=state,
                     val_metrics={"cc": StreamingCorrcoef(),
                                  "cc_norm": StreamingCorrcoef("schoppe")},
                     **schedule)
     hist = fitter.fit()
     torch.save(m.state_dict(), out / "best.pt")      # best-on-val weights, restored by Fitter
     (out / "_best_net.pt").unlink(missing_ok=True)
+    state.unlink(missing_ok=True)
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
            for h in hist]
     cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
