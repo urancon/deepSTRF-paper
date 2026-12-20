@@ -63,7 +63,7 @@ UNITS: dict[str, UnitInfo] = {
 # once more typed 'conspecific', holding one neuron's copy of the recording. deepSTRF 0.1.2 lists
 # each sound once, so those 12 split entries no longer exist and are dropped. Two of them were
 # test entries; their sounds are training sounds.
-DROPPED_DUPLICATE_UNITS = {"aa2"}
+DROPPED_DUPLICATES = {"aa2": (12, 2)}     # unit -> (entries dropped per seed, of which test)
 
 
 @dataclass
@@ -233,13 +233,20 @@ def _resolve(unit: str, ds, doc: dict, seed: int):
             k = tuple(str(v) for v in k)
             if k in pos:
                 out.append(pos[k])
-            elif unit in DROPPED_DUPLICATE_UNITS and k[0] in names:
+            elif unit in DROPPED_DUPLICATES and k[0] in names:
                 dropped.append(k)          # the sound itself is in the loader, under its own type
             else:
                 raise KeyError(f"{unit}: split stimulus {k} not found in the loader")
         return out
     s = doc["seeds"][str(seed)]
-    return look(s["train"]), look(s["val"]), look(doc["test"]), dropped
+    tr, va = look(s["train"]), look(s["val"])
+    n_fit = len(dropped)
+    te = look(doc["test"])
+    if unit in DROPPED_DUPLICATES and (len(dropped), len(dropped) - n_fit) != DROPPED_DUPLICATES[unit]:
+        n, n_te = DROPPED_DUPLICATES[unit]
+        raise KeyError(f"{unit}: expected to drop the {n} known duplicate entries ({n_te} in "
+                       f"test), dropped {len(dropped)} ({len(dropped) - n_fit} in test): {dropped}")
+    return tr, va, te, dropped
 
 
 def _smoke(ds, train, val, test, n_stim=(4, 2, 2), n_neurons=32):

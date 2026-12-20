@@ -88,3 +88,15 @@ def test_smoke_split_stays_valid_when_stimuli_drop_out(unit):
     assert u.train and u.val and u.test and max(u.train + u.val + u.test) < n
     for i in u.train + u.val + u.test:
         u.dataset[i]
+
+
+def test_aa2_drops_exactly_the_known_duplicates():
+    """Only the 12 duplicate AA2 entries (2 of them test entries) may be dropped; any other
+    split key the loader lacks is an error."""
+    class DS:
+        _iter_idx = [0, 1]
+        stim_meta = [{"name": "a", "type": "songrip"}, {"name": "b", "type": "songrip"}]
+    doc = {"key": ["name", "type"], "test": [["b", "songrip"]],
+           "seeds": {"0": {"train": [["a", "songrip"], ["a", "conspecific"]], "val": []}}}
+    with pytest.raises(KeyError, match="aa2.*12"):
+        data._resolve("aa2", DS(), doc, 0)
