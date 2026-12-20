@@ -21,7 +21,7 @@ redrawn in seconds without data or GPU.
 ```bash
 conda create -n deepstrf-paper python=3.11
 conda activate deepstrf-paper
-pip install -e .
+pip install -e ".[dev]"
 ```
 
 ## Data
@@ -44,9 +44,13 @@ splits of seeds 0 to 4 are, by stimulus name, in `splits/`.
 ## Tests
 
 ```bash
-pytest                          # no data needed
-PAPER_DATA_TESTS=1 pytest       # also the tests that build datasets and fit tiny models
+pytest                                           # no data needed, a few seconds
+PAPER_DATA_TESTS=1 pytest -m "not slow" -k ns1   # also builds one small dataset and fits tiny models
 ```
+
+With `PAPER_DATA_TESTS=1`, the tests build the datasets they name and download any that are
+missing. Without `-k`, that is every dataset (about 105 GB, CRCNS account needed). Tests marked
+`slow` build the large datasets and take up to an hour each; `-m "not slow"` leaves them out.
 
 ## Deviations from the runs behind the paper
 
