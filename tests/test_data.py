@@ -78,11 +78,13 @@ def test_builds_of_one_unit_share_the_dataset():
 
 
 @pytest.mark.data
-@pytest.mark.parametrize("unit", ["ac1_wehr", "ac1_mgb"])
+@pytest.mark.parametrize("unit", ["ac1_wehr", "ac1_mgb",
+                                  pytest.param("wingert", marks=pytest.mark.slow)])
 def test_smoke_split_stays_valid_when_stimuli_drop_out(unit):
-    """Keeping 32 neurons can hide stimuli none of them heard: the split must follow."""
+    """Keeping 32 neurons can hide stimuli none of them heard: the split must follow, and every
+    split keeps stimuli with data (Wingert: each recording heard only some sounds)."""
     u = data.build(unit, 0, smoke=True)
     n = len(u.dataset)
-    assert u.train and u.test and max(u.train + u.val + u.test) < n
+    assert u.train and u.val and u.test and max(u.train + u.val + u.test) < n
     for i in u.train + u.val + u.test:
         u.dataset[i]

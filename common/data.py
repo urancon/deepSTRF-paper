@@ -243,13 +243,19 @@ def _resolve(unit: str, ds, doc: dict, seed: int):
 
 
 def _smoke(ds, train, val, test, n_stim=(4, 2, 2), n_neurons=32):
-    """A tiny version of the unit: a few stimuli, and neurons that have data on them."""
-    train, val, test = train[:n_stim[0]], val[:n_stim[1]], test[:n_stim[2]]
+    """A tiny version of the unit: neurons with data in all three splits (anchored on the first
+    such neuron, whose stimuli are taken), and a few stimuli of each split."""
     masks = ds.nrn_masks                                   # (S, N_full) bool
     stim = lambda its: [ds._iter_idx[i] for i in its]
-    seen_tr = masks[stim(train)].any(0)
-    seen_te = masks[stim(test)].any(0)
-    keep = [n for n in ds._selected() if seen_tr[n] and seen_te[n]][:n_neurons]
+    # neurons with at least one stimulus in each split, computed once per split
+    covers = lambda *splits: torch.stack([masks[stim(its)].any(0) for its in splits]).all(0)
+    cov = covers(train, val, test)
+    full = [n for n in ds._selected() if cov[n]]
+    n0 = full[0]
+    pick = lambda its, k: [i for i in its if masks[ds._iter_idx[i], n0]][:k]
+    train, val, test = (pick(its, k) for its, k in zip((train, val, test), n_stim))
+    cov = covers(train, val, test)
+    keep = [n for n in full if cov[n]][:n_neurons]
     before = (stim(train), stim(val), stim(test))
     ds.select_population(keep)                 # may hide stimuli none of `keep` heard
     pos = {s: i for i, s in enumerate(ds._iter_idx)}
