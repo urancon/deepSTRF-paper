@@ -7,7 +7,7 @@ AA2 model), 5 seeds each: 525 runs.
 python -m benchmark.plot                                  # figure from results/neurons.csv.gz
 python -m benchmark.train --list                          # the 525 run ids, L before LN
 python -m benchmark.train ns1__statenet__seed0            # one run -> runs/benchmark/<id>/
-python -m benchmark.train ns1__statenet__seed0 --smoke    # tiny data, 2 epochs: checks the code
+python -m benchmark.train ns1__statenet__seed0 --smoke    # tiny data, 2 epochs -> runs/smoke/<id>/
 python -m benchmark.train ns1__statenet__seed0 --max-epochs 60 --out runs/check  # a short run
 python -m benchmark.evaluate ns1__statenet__seed0         # test scores -> runs/benchmark/<id>/neurons.csv
 python -m benchmark.compare runs/benchmark/ns1__statenet__seed0  # curve and score vs the paper's seeds

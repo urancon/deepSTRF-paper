@@ -4,7 +4,8 @@
       -> <runs>/<run id>/neurons.csv  (one row per neuron: cell_id, area, in_aa1, snr,
          raw_cc, cc_norm; NaN outside the test cohort)
   python -m benchmark.evaluate --collect [--runs runs/benchmark] --out TABLE.csv.gz
-      -> one table of every scored run, in the format of results/neurons.csv.gz
+      -> one table of every scored full run (smoke and --max-epochs runs left out), in the
+         format of results/neurons.csv.gz
   python -m benchmark.evaluate --hub [--out hub_check.csv]
       -> scores the 18 published seed-0 models (Hugging Face, deepSTRF organisation) and
          compares them with results/neurons.csv.gz
@@ -101,7 +102,17 @@ def main(argv=None):
         check_hub(device).to_csv(a.out or "hub_check.csv", index=False)
         return
     if a.collect:
-        tabs = [pd.read_csv(p) for p in sorted(Path(a.runs).glob("*/neurons.csv"))]
+        if not a.out:
+            ap.error("--collect needs --out")
+        tabs = []
+        for p in sorted(Path(a.runs).glob("*/neurons.csv")):
+            cfg = json.load(open(p.parent / "config.json"))
+            if cfg.get("smoke") or cfg.get("max_epochs") is not None:
+                print(f"{p.parent.name}: smoke or --max-epochs run, left out", flush=True)
+                continue
+            tabs.append(pd.read_csv(p))
+        if not tabs:
+            raise SystemExit(f"no scored full runs in {a.runs}")
         pd.concat(tabs).to_csv(a.out, index=False, float_format="%.6g")
         return
     for rid in a.run_ids:

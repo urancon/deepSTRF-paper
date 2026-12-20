@@ -15,7 +15,7 @@ exactly the parameter count recorded at training time.
 The splits in `splits/` were exported from the training scripts. For all 15 datasets, the new
 loaders give the same neurons, the same split sizes (except the AA2 duplicates, see the README)
 and the same input scale (`tests/test_data.py`, `tests/test_units_table.py`; run with
-`PAPER_DATA_TESTS=1`, the large datasets also with `-m slow`).
+`PAPER_DATA_TESTS=1`; the large datasets are the tests marked `slow`).
 
 The checkpoints of the paper (kept locally, not published) were loaded into the new model
 builders and scored with `common/score.py`: seed 0 of all 105 configurations, and all 5 seeds of
@@ -108,6 +108,7 @@ python -m benchmark.evaluate ns1__nrf__seed2 --runs runs/benchmark
 python -m benchmark.compare runs/benchmark/ns1__nrf__seed2    # + test score vs the paper's seeds
 ```
 
-Keep capped runs in their own folder: `benchmark.train` skips any run whose folder already holds a
-finished run. The curve view is not a test (correct runs often leave the range of the paper's 5
+Keep capped runs in their own folder: `benchmark.train` refuses to train into a folder that holds
+a finished run of another kind (smoke, or another `--max-epochs`), and `benchmark.evaluate
+--collect` leaves such runs out of the table. The curve view is not a test (correct runs often leave the range of the paper's 5
 seeds for a while), but a run still near 0 when the paper's seeds are well above it has a problem.

@@ -59,3 +59,44 @@ def test_max_epochs_caps_a_full_fit(tmp_path):
     train.main(["ns1__linear__seed0", "--max-epochs", "3", "--out", str(tmp_path), "--device", "cpu"])
     cfg = json.load(open(tmp_path / "ns1__linear__seed0" / "config.json"))
     assert cfg["epochs"] == 3 and cfg["max_epochs"] == 3 and not cfg["smoke"]
+
+
+def _fake_run(d, smoke=False, max_epochs=None):
+    d.mkdir(parents=True)
+    json.dump({"smoke": smoke, "max_epochs": max_epochs}, open(d / "config.json", "w"))
+
+
+def test_smoke_runs_go_to_their_own_folder(tmp_path, monkeypatch):
+    from benchmark import train
+    seen = []
+    monkeypatch.setattr(train, "fit", lambda *a, **kw: seen.append(a[3]) or
+                        dict(epochs=2, best_epoch=0, minutes=0))
+    monkeypatch.chdir(tmp_path)
+    train.main(["ns1__statenet__seed0", "--smoke"])
+    train.main(["ns1__statenet__seed0"])
+    assert [str(p) for p in seen] == ["runs/smoke/ns1__statenet__seed0",
+                                      "runs/benchmark/ns1__statenet__seed0"]
+
+
+@pytest.mark.parametrize("old,new", [(dict(smoke=True), []),
+                                     (dict(max_epochs=60), []),
+                                     ({}, ["--max-epochs", "60"])])
+def test_a_finished_run_of_another_kind_is_refused(tmp_path, monkeypatch, old, new):
+    from benchmark import train
+    monkeypatch.setattr(train, "fit", lambda *a, **kw: pytest.fail("must not train"))
+    _fake_run(tmp_path / "ns1__statenet__seed0", **old)
+    with pytest.raises(SystemExit, match="ns1__statenet__seed0"):
+        train.main(["ns1__statenet__seed0", "--out", str(tmp_path)] + new)
+
+
+def test_collect_leaves_out_smoke_and_capped_runs(tmp_path, capsys):
+    import pandas as pd
+    from benchmark import evaluate
+    for rid, kw in [("ns1__linear__seed0", {}), ("ns1__nrf__seed0", dict(smoke=True)),
+                    ("ns1__statenet__seed0", dict(max_epochs=60))]:
+        _fake_run(tmp_path / rid, **kw)
+        pd.DataFrame({"unit": ["ns1"], "model": [rid.split("__")[1]], "cc_norm": [0.5]}) \
+            .to_csv(tmp_path / rid / "neurons.csv", index=False)
+    evaluate.main(["--collect", "--runs", str(tmp_path), "--out", str(tmp_path / "t.csv")])
+    assert list(pd.read_csv(tmp_path / "t.csv").model) == ["linear"]
+    assert "ns1__nrf__seed0" in capsys.readouterr().out
