@@ -15,6 +15,9 @@ dev = ["pytest"]
 [tool.setuptools]
 packages = ["common", "benchmark", "rsa"]
 
+[tool.setuptools.package-data]
+rsa = ["*.json"]
+
 [tool.pytest.ini_options]
 markers = [
   "data: needs datasets (PAPER_DATA_TESTS=1, paths in data_paths.json)",

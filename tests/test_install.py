@@ -17,3 +17,4 @@ def test_the_repo_builds_as_a_package(tmp_path):
                     "-q", "-w", str(tmp_path / "w"), str(src)], check=True)
     names = zipfile.ZipFile(next((tmp_path / "w").glob("*.whl"))).namelist()
     assert "common/train.py" in names and "benchmark/train.py" in names
+    assert "rsa/probes.py" in names and "rsa/natural_clips.json" in names
