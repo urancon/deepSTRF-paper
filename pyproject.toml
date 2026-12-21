@@ -11,9 +11,10 @@ dependencies = ["deepSTRF[le]==0.1.2", "pyyaml", "pandas", "matplotlib"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+readout = ["umap-learn==0.5.12", "pynndescent==0.7.0", "scikit-learn==1.9.1"]
 
 [tool.setuptools]
-packages = ["common", "benchmark", "rsa"]
+packages = ["common", "benchmark", "rsa", "readout"]
 
 [tool.setuptools.package-data]
 rsa = ["*.json"]
