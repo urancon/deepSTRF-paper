@@ -16,6 +16,7 @@ Wingert training sequences (20-22 s) are cut into 5-s pieces; validation and tes
 """
 from __future__ import annotations
 
+import functools
 import json
 import random
 import re
@@ -26,7 +27,20 @@ import torch
 
 from common import data
 
-ARMS = {"joint4": ("nat4", "espejo", "ns1", "wingert")}
+# Every combination of the four ferret datasets (concatenation order NAT4, Espejo, NS1, Wingert) and each alone,
+# as in the paper's runs; alone NAT4 / Espejo / NS1 at L (their joint-pipeline references), the rest XL.
+ARMS = {"nat4": ("nat4",), "espejo": ("espejo",), "ns1": ("ns1",), "wingert": ("wingert",),
+        "joint": ("nat4", "espejo"), "nat4_ns1": ("nat4", "ns1"), "espejo_ns1": ("espejo", "ns1"),
+        "nat4_wingert": ("nat4", "wingert"), "espejo_wingert": ("espejo", "wingert"), "ns1_wingert": ("ns1", "wingert"),
+        "joint3": ("nat4", "espejo", "ns1"), "nat4_espejo_wingert": ("nat4", "espejo", "wingert"),
+        "nat4_ns1_wingert": ("nat4", "ns1", "wingert"), "espejo_ns1_wingert": ("espejo", "ns1", "wingert"),
+        "joint4": ("nat4", "espejo", "ns1", "wingert")}
+TIER = {a: ("L" if a in ("nat4", "espejo", "ns1") else "XL") for a in ARMS}
+
+
+def batch_size(arm: str) -> int:
+    """1 for NS1 alone (14 training sounds), 32 with Wingert (> 1000 training items), 16 otherwise."""
+    return 1 if arm == "ns1" else (32 if "wingert" in ARMS[arm] else 16)
 AUDIO_FS, DT_MS = 44100, 10.0
 HOP = AUDIO_FS * 10 // 1000
 NS1_BINS = 499
@@ -43,7 +57,7 @@ present = lambda r: tuple(r.shape) != (1, 1)        # noqa: E731
 
 
 # ------------------------------------------------------------------------------ datasets
-def _ns1():
+def _ns1(gain=None):
     from deepSTRF.datasets.audio.ns1 import NS1_WAV_DIR_NAME, NS1_WAV_FILENAMES
     from deepSTRF.utils.audio_io import load_resampled_mono_wav
     ds = data.load_dataset("ns1")                   # smoothed, 5 ms
@@ -59,7 +73,8 @@ def _ns1():
     for s in range(len(ds.stims)):
         x = load_resampled_mono_wav(str(root / NS1_WAV_FILENAMES[s]), target_fs=AUDIO_FS).reshape(1, -1)
         assert x.shape[-1] >= NS1_BINS * HOP, (s, x.shape)
-        ds.stims[s] = (x[:, :NS1_BINS * HOP] / x.abs().max()).float()
+        x = x / x.abs().max() if gain is None else x * gain      # fine-tuning unit ns1f: one fixed gain
+        ds.stims[s] = x[:, :NS1_BINS * HOP].float()
     ds.return_waveform = True
     ds.audio_fs = AUDIO_FS
     return ds
@@ -105,18 +120,40 @@ def positions(ds, keys) -> list:
     return sorted(pos[k] for k in keys)
 
 
-def split(arm: str, dsets: dict) -> dict:
-    doc = json.load(open(SPLITS / f"{arm}.json"))
+@functools.lru_cache(maxsize=1)
+def _arm_doc() -> dict:
+    return json.load(open(SPLITS / "scaling" / "joint_arms.json"))
+
+
+def split_names(arm: str, seed: int = 0) -> dict:
+    """dataset -> {train, val, test: sound keys} of the paper's run of `arm` with `seed` (NS1 fold = seed)."""
+    doc = _arm_doc()
+    if arm not in doc["runs"] or str(seed) not in doc["runs"][arm]:
+        raise KeyError(f"no split for arm {arm!r} seed {seed}")
+    out = {}
+    for name, sid in doc["runs"][arm][str(seed)].items():
+        if sid == "benchmark seed 0":
+            b = json.load(open(SPLITS / f"{name}.json"))
+            out[name] = {"train": [key(k[0]) for k in b["seeds"]["0"]["train"]],
+                         "val": [key(k[0]) for k in b["seeds"]["0"]["val"]], "test": [key(k[0]) for k in b["test"]]}
+        else:
+            out[name] = {k: list(v) for k, v in doc["splits"][sid].items()}
+        out[name] = {k: sorted(v) for k, v in out[name].items()}
+    return out
+
+
+def split(arm: str, dsets: dict, seed: int = 0) -> dict:
+    entry = _arm_doc()["runs"][arm][str(seed)]
+    names = split_names(arm, seed)
     out = {}
     for name, d in dsets.items():
-        s = doc[name]
-        if s == "benchmark seed 0":
+        if entry[name] == "benchmark seed 0":
             if list(d._iter_idx) != list(range(len(d.stims))):
                 raise ValueError(f"{name}: the loader hides stimuli; positions are not stimulus indices")
             tr, va, te, _ = data._resolve(name, d, json.load(open(SPLITS / f"{name}.json")), 0)
             out[name] = (sorted(tr), sorted(va), sorted(te))
         else:
-            out[name] = tuple(positions(d, s[k]) for k in ("train", "val", "test"))
+            out[name] = tuple(positions(d, names[name][k]) for k in ("train", "val", "test"))
     return out
 
 
@@ -205,7 +242,7 @@ def build(arm: str, seed: int = 0, smoke: bool = False, batch_size: int = BATCH_
     """Everything a joint fit needs. smoke: the first 4 / 2 / 2 train / val / test sounds of each dataset."""
     from deepSTRF.utils import concat_neural_datasets
     dsets = load(arm)
-    sp = split(arm, dsets)
+    sp = split(arm, dsets, seed)
     if smoke:
         sp = {k: (tr[:4], va[:2], te[:2]) for k, (tr, va, te) in sp.items()}
     resp_sd = {}
