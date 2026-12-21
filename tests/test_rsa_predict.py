@@ -89,3 +89,11 @@ def test_seed_mean_on_two_probes(tmp_path):
     r0 = predict.seed_mean(unit, pdir, seeds=(0,), **kw)["X"]
     r1 = predict.seed_mean(unit, pdir, seeds=(1,), **kw)["X"]
     np.testing.assert_allclose(r["X"], (r0 + r1) / 2, atol=1e-5)
+
+
+def test_batch_keeps_outputs_small():
+    # MPS returns wrong values for some batch elements of very large outputs (bagur_2p, 16 x 29319 x 298)
+    assert predict.batch_size(29319, 298) == 1
+    assert predict.batch_size(926, 300) == 16
+    for N, T in ((29319, 298), (4217, 300), (1972, 300), (483, 300)):
+        assert predict.batch_size(N, T) * N * T <= 2 ** 24 or predict.batch_size(N, T) == 1

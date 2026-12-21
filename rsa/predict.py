@@ -21,6 +21,12 @@ UNITS = ("bagur_ephys", "bagur_2p", "gosselin_ephys", "gosselin_ac", "aa2")
 IMAGING = ("bagur_2p", "gosselin_ac")
 GOSSELIN_AC_FRAME_MS = 43.5
 BATCH = 16
+MAX_OUTPUT = 2 ** 24      # PyTorch's MPS backend returns wrong values for some batch elements of very large
+                          # outputs (bagur_2p: 16 x 29319 x 298); cap batch x neurons x bins
+
+
+def batch_size(N, T) -> int:
+    return max(1, min(BATCH, MAX_OUTPUT // (N * T)))
 
 
 def frames(unit, u):
@@ -70,6 +76,7 @@ def _predict(unit, u, inputs, runs, seeds, device, out_X):
     W, _ = frames(unit, u)
     Wt = torch.from_numpy(W.T).float() if unit == "gosselin_ac" else None
     dev = pick_device(device, "statenet")
+    B = batch_size(u.N, inputs[0].shape[-1])
     for s in seeds:
         d = Path(runs) / f"{unit}__statenet__seed{s}"
         cfg = json.load(open(d / "config.json"))
@@ -78,8 +85,8 @@ def _predict(unit, u, inputs, runs, seeds, device, out_X):
             net = net.model                       # 5-ms prediction, pooled onto the probe trial's frames
         net.eval().to(dev)
         with torch.no_grad():
-            for i in range(0, len(inputs), BATCH):
-                x = torch.cat([inputs[j] for j in range(i, min(i + BATCH, len(inputs)))]).to(dev)
+            for i in range(0, len(inputs), B):
+                x = torch.cat([inputs[j] for j in range(i, min(i + B, len(inputs)))]).to(dev)
                 p = net(x)[:, :, 0].float().cpu()
                 if Wt is not None:
                     p = p[..., :Wt.shape[0]] @ Wt
