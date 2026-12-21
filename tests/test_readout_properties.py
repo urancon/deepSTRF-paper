@@ -87,3 +87,9 @@ def test_cochleagram_matches_wingert_release():
     T = min(g.shape[1], ref.shape[1])
     rs = [spearmanr(g[f, :T], ref[f, :T]).statistic for f in range(32)]
     assert min(rs) >= 0.99
+
+
+def test_rate_on_a_subset_of_sounds():
+    r = SimpleNamespace(responses=[[torch.ones(2, 100)], [torch.full((2, 100), 3.0)]], N_neurons=1)
+    assert properties.rate(r)[0] == pytest.approx(200.0)
+    assert properties.rate(r, sounds=[0])[0] == pytest.approx(100.0)

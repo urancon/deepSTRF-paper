@@ -32,3 +32,9 @@ def test_label_share_vs_chance():
 def test_umap_is_deterministic():
     W = np.random.default_rng(3).standard_normal((120, 16))
     np.testing.assert_array_equal(rmap.umap(W), rmap.umap(W))
+
+
+def test_umap_runs_in_float32_like_the_paper():
+    W = np.random.default_rng(4).standard_normal((120, 16)).astype(np.float32)
+    np.testing.assert_array_equal(rmap.umap(W.astype(np.float64)), rmap.umap(W))
+    assert rmap.distances(W).dtype == np.float32

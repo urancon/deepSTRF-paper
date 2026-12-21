@@ -28,13 +28,13 @@ def _trials(r):
     return r[~np.isnan(r).any(1)]
 
 
-def rate(ds, scale=None) -> np.ndarray:
-    """Hz; `scale` (N,) divides the responses first (Wingert: back to counts)."""
+def rate(ds, scale=None, sounds=None) -> np.ndarray:
+    """Hz; `scale` (N,) divides the responses first (Wingert: back to counts); `sounds` restricts the sounds."""
     N = ds.N_neurons
     cnt, nb = np.zeros(N), np.zeros(N)
     sc = np.ones(N) if scale is None else np.asarray(scale, dtype=np.float64)
-    for rows in ds.responses:
-        for n, r in enumerate(rows):
+    for s in (range(len(ds.responses)) if sounds is None else sounds):
+        for n, r in enumerate(ds.responses[s]):
             if present(r):
                 t = _trials(r) / sc[n]
                 if len(t):

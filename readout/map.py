@@ -23,11 +23,18 @@ def unit(W):
     return W / np.linalg.norm(W, axis=1, keepdims=True)
 
 
-def umap(W) -> np.ndarray:
-    import umap as umap_learn
-    Wn = unit(W)
+def distances(W) -> np.ndarray:
+    """Cosine distances in float32, as the paper's map was computed (UMAP is sensitive to the rounding)."""
+    W = np.asarray(W, dtype=np.float32)
+    Wn = W / np.linalg.norm(W, axis=1, keepdims=True)
     D = np.clip(1 - Wn @ Wn.T, 0, None)
     np.fill_diagonal(D, 0)
+    return D
+
+
+def umap(W) -> np.ndarray:
+    import umap as umap_learn
+    D = distances(W)
     return umap_learn.UMAP(n_neighbors=K, min_dist=0.3, metric="precomputed", random_state=0).fit_transform(D)
 
 

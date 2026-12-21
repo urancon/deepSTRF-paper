@@ -62,7 +62,9 @@ def dataset_properties(d, specs, test_idx, keys, cell_ids) -> dict:
     assert [joint.key(m["name"]) for m in rec.stim_meta] == keys, f"{d}: stimulus order differs from the model's"
     assert [str(m.get("cell_id")) for m in rec.nrn_meta] == cell_ids, f"{d}: neuron order differs from the model's"
     scale = recordings.wingert_counts(rec) if d == "wingert" else None
-    out = dict(rate=properties.rate(rec, scale), snr=properties.snr(rec))
+    # Wingert: rate on its estimation sounds, as the paper (the 6 test sequences left out)
+    est = [s for s in range(len(rec.responses)) if s not in set(test_idx)] if d == "wingert" else None
+    out = dict(rate=properties.rate(rec, scale, sounds=est), snr=properties.snr(rec))
     if d == "wingert":                           # its 6 high-repeat sounds, cropped to the shortest
         crop = min(rec.responses[s][next(n for n in range(rec.N_neurons) if joint.present(rec.responses[s][n]))]
                    .shape[-1] for s in test_idx)
@@ -140,7 +142,12 @@ def evaluate(run_dir, out, cache, device="cpu"):
     gc.collect()
     props = {}
     for d in DSETS:
-        props[d] = dataset_properties(d, specs[d], test[d], keys[d], list(t.cell_id[t.dataset == d]))
+        f = Path(cache) / f"props_{d}.npz"            # the recordings' properties do not depend on the run
+        if f.exists():
+            props[d] = dict(np.load(f))
+        else:
+            props[d] = dataset_properties(d, specs[d], test[d], keys[d], list(t.cell_id[t.dataset == d]))
+            np.savez(f, **props[d])
     for k in ("rate", "snr", "timescale", "on_n", "off_n", "strf_test_r2", "strf_test_cc"):
         t[k] = np.concatenate([props[d][k] for d in DSETS])
     strfs = np.concatenate([props[d]["strf"] for d in DSETS])
