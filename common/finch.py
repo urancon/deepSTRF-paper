@@ -65,8 +65,14 @@ def aa2_format(w: torch.Tensor, gain_db: float) -> torch.Tensor:
 def part_dataset(part: str):
     """One dataset in AA2's format (cached; callers deep-copy before changing it)."""
     if part == "aa2":
-        ds, _, scale, _, _ = data._prepared("aa2", False)
-        assert abs(scale - const()["aa2_format"]["stim_std"]) < 1e-6 * scale, (scale, const()["aa2_format"])
+        # the benchmark unit divides AA2 by the std of its own seed-0 train + val; deepSTRF 0.1.2 drops AA2's 12
+        # duplicate entries, which moves that std (0.4323 vs 0.4415). The finch format shares ONE scale with AA4 and
+        # Le, so AA2 is brought back to the paper's.
+        src, _, scale, _, _ = data._prepared("aa2", False)
+        ds = copy.deepcopy(src)
+        f = scale / const()["aa2_format"]["stim_std"]
+        for i in range(len(ds.stims)):
+            ds.stims[i] = ds.stims[i] * f
         return ds
     from deepSTRF.datasets.audio import crcns_aa4, le_2025
     if part == "aa4":
@@ -89,6 +95,7 @@ def part_dataset(part: str):
     else:
         raise KeyError(part)
     ds.return_waveform, ds.audio_fs = False, None
+    ds.F = const()["aa2_format"]["n_mels"]           # the loader's own band count no longer applies
     return ds
 
 

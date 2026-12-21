@@ -1,0 +1,2 @@
+{"note": "Sound shared between datasets (sound-on seconds), for panel C: NAT4 excerpts = the first second of 592 Espejo clips (bit-identical waveforms); Espejo / Wingert: 14.9 s of Espejo audio inside Wingert sequences (checked by cross-correlation); AA2 / AA4: 60.395 s of identical stimuli (duplicate audit).",
+ "shared_s": {"nat4+espejo": 592.0, "espejo+wingert": 14.9, "aa2+aa4": 60.395}}

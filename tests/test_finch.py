@@ -17,7 +17,7 @@ def test_aa2_format_shapes():
     w = torch.randn(1, T * 160)                        # 32 kHz, on the grid
     x = finch.aa2_format(w, gain_db=0.0)
     assert x.shape == (1, 32, T)
-    assert (x >= finch.const()["aa2_format"]["stim_mean"] / finch.const()["aa2_format"]["stim_std"] - 1e-5).all()
+    assert (x >= -1e-5).all()                         # (x - mean) / std + mean / std = cube-root mel / std
 
 
 def test_gain_applied_before_mel():
@@ -64,3 +64,15 @@ def test_smoke_finch_concat(tmp_path):
     from common import train
     cfg = train.fit("finch_aa2aa4le", "statenet", 0, tmp_path / "f", smoke=True, device="cpu", split="folds")
     assert cfg["tier"] == "M" and cfg["dt_ms"] == 5.0 and Path(tmp_path / "f" / "best.pt").exists()
+
+
+def test_aa2_rescaled_to_the_shared_scale(monkeypatch):
+    from types import SimpleNamespace
+    ds = SimpleNamespace(stims=[torch.ones(1, 32, 4)])
+    from common import data
+    monkeypatch.setattr(data, "_prepared", lambda u, w: (ds, None, 0.5, None, None))
+    finch.part_dataset.cache_clear()
+    x = finch.part_dataset("aa2").stims[0]
+    finch.part_dataset.cache_clear()
+    assert torch.allclose(x, torch.full((1, 32, 4), 0.5 / finch.const()["aa2_format"]["stim_std"]))
+    assert ds.stims[0].max() == 1                       # the benchmark unit's data are untouched
