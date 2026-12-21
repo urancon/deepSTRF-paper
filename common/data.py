@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -241,7 +242,7 @@ def _resolve(unit: str, ds, doc: dict, seed: int):
     s = doc["seeds"][str(seed)]
     tr, va = look(s["train"]), look(s["val"])
     n_fit = len(dropped)
-    te = look(doc["test"])
+    te = look(s["test"] if "test" in s else doc["test"])     # folds: a test set per seed
     if unit in DROPPED_DUPLICATES and (len(dropped), len(dropped) - n_fit) != DROPPED_DUPLICATES[unit]:
         n, n_te = DROPPED_DUPLICATES[unit]
         raise KeyError(f"{unit}: expected to drop the {n} known duplicate entries ({n_te} in "
@@ -320,15 +321,61 @@ def _prepared(unit: str, waveform: bool):
     return ds, doc, scale, W, list(tr0)
 
 
-def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False) -> Unit:
-    """Everything a fit needs: dataset (scaled), split of `seed`, frame pooling."""
+def build(unit: str, seed: int, smoke: bool = False, waveform: bool = False, split: Optional[str] = None,
+          population: Optional[list] = None) -> Unit:
+    """Everything a fit needs: dataset (scaled), split of `seed`, frame pooling.
+    split: name of an alternative split file in splits/scaling/ (e.g. 'lef', the Le song folds); the input
+    scale stays the unit's own (benchmark seed-0 train + val). population: cell ids to keep."""
     info = UNITS[unit] if unit in UNITS else None
     if info is None:
         raise KeyError(f"unknown unit {unit!r}; units are {sorted(UNITS)}")
     ds, doc, scale, W, tr0 = _prepared(unit, waveform)
+    if split is not None:
+        doc = json.load(open(SPLITS / "scaling" / f"{split}.json"))
     train, val, test, dropped = _resolve(unit, ds, doc, seed)
+    if population is not None:
+        ds = copy.deepcopy(ds)
+        u = Unit(unit, info, ds, train, val, test, scale, W, dropped, tr0)
+        restrict_population(u, population)
+        ds, train, val, test, tr0 = u.dataset, u.train, u.val, u.test, u.train0
     if smoke:
         ds = copy.deepcopy(ds)
         train, val, test = _smoke(ds, train, val, test)
         tr0 = list(train)                      # smoke: positions changed with the selection
     return Unit(unit, info, ds, train, val, test, scale, W, dropped, tr0)
+
+# ------------------------------------------------------------------ scaling: subsets and populations
+def tile(idx: list, n_full: int) -> list:
+    """Each kept training position ceil(n_full / n) times: an epoch is about the full training set, so the
+    schedule (patience in epochs) is the same number of gradient steps at every subset size."""
+    return list(idx) * math.ceil(n_full / len(idx))
+
+
+def subset_positions(pos: dict, train: list, keys: list) -> list:
+    """Positions of the stimulus keys (lists), which must all be training positions."""
+    out = [pos[tuple(str(v) for v in k)] for k in keys]
+    bad = sorted(set(out) - set(train))
+    if bad:
+        raise ValueError(f"subset stimuli not in the training set: {bad[:5]}")
+    return out
+
+
+def stimulus_positions(u: "Unit", fields: list) -> dict:
+    ds = u.dataset
+    return {tuple(str(ds.stim_meta[a].get(f)) for f in fields): i for i, a in enumerate(ds._iter_idx)}
+
+
+def restrict_population(u, cell_ids: list) -> None:
+    """Keep only the given cells (any order); split positions are re-mapped if stimuli become hidden."""
+    ds = u.dataset
+    by_id = {str(m.get("cell_id")): n for n, m in enumerate(ds.nrn_meta)}
+    missing = [c for c in cell_ids if str(c) not in by_id]
+    if missing:
+        raise KeyError(f"cells not in the dataset: {missing[:5]}")
+    stim = lambda its: [ds._iter_idx[i] for i in its]          # noqa: E731
+    before = [stim(x) for x in (u.train, u.val, u.test, getattr(u, "train0", []))]
+    ds.select_population(sorted(by_id[str(c)] for c in cell_ids))
+    pos = {s: i for i, s in enumerate(ds._iter_idx)}
+    u.train, u.val, u.test, tr0 = ([pos[s] for s in ss if s in pos] for ss in before)
+    if hasattr(u, "train0"):
+        u.train0 = tr0

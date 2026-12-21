@@ -23,7 +23,8 @@ def _load(unit):
 def test_split_is_complete_and_disjoint(unit):
     doc = _load(unit)
     assert doc["unit"] == unit and doc["key"]
-    assert sorted(doc["seeds"]) == ["0", "1", "2", "3", "4"]
+    # NS1 also has seed 5 (scaling panel A fits NS1 with six seeds)
+    assert sorted(doc["seeds"]) == ["0", "1", "2", "3", "4"] + (["5"] if unit == "ns1" else [])
     test = {tuple(k) for k in doc["test"]}
     assert len(test) == len(doc["test"])
     for sd, s in doc["seeds"].items():

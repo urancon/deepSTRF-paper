@@ -151,11 +151,17 @@ def _check_l_run(unit, seed, warm_from, smoke, max_epochs):
 
 
 def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_from=None,
-        head_bn: bool = False, device: str = "auto", max_epochs: Optional[int] = None) -> dict:
+        head_bn: bool = False, device: str = "auto", max_epochs: Optional[int] = None,
+        tier: Optional[str] = None, train_subset: Optional[list] = None, population: Optional[list] = None,
+        split: Optional[str] = None) -> dict:
     """Train `model` on `unit` with `seed`; writes out_dir/{best.pt, history.json, config.json}.
     `model` is a benchmark model name; on signed units "icnet" becomes "icnet_lin".
     LN (`linearnonlinear`) needs `warm_from` = the output folder of the L run of the same
-    unit and seed."""
+    unit and seed.
+    Scaling variants: `tier` replaces the unit's size tier; `train_subset` (stimulus keys, a subset of the
+    seed's training set) is trained on, each sound repeated so that an epoch is about the full training set
+    (common.data.tile), val / test unchanged; `population` (cell ids) keeps only those neurons; `split` names
+    an alternative split file in splits/scaling/ (e.g. 'lef', the Le song folds)."""
     out = Path(out_dir)
     model = models.model_for(unit, model)
     recipe = models.RECIPE[model]
@@ -163,13 +169,23 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
         _check_l_run(unit, seed, warm_from, smoke, max_epochs)
     device = pick_device(device, model)
     t0 = time.time()
-    u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS)
+    u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS, split=split,
+                   population=population)
     info = u.info
+    tier = tier or info.tier
+    n_subset = tile_n = None
+    if train_subset is not None:
+        fields = json.load(open(data.SPLITS / f"{unit}.json"))["key"]
+        kept = data.subset_positions(data.stimulus_positions(u, fields), u.train, train_subset) if not smoke \
+            else u.train[:max(1, len(u.train) // 2)]
+        n_full = len(u.train)
+        u.train = data.tile(kept, n_full)
+        n_subset, tile_n = len(kept), len(u.train) // len(kept)
     set_random_seed(seed)
     rate, rstd = base_rate(u, u.train), resp_std(u, u.train0)
     audio_fs = info.wav_fs if model in models.WAVEFORM_MODELS else None
 
-    m = models.build(model, info.tier, u.F, u.N, info.dt_ms, signed=info.signed,
+    m = models.build(model, tier, u.F, u.N, info.dt_ms, signed=info.signed,
                      audio_fs=audio_fs, head_bn=head_bn)
     models.init_output(m, model, rate, rstd, info.signed)
     net = m
@@ -199,7 +215,8 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
     loader = lambda idx, shuffle: DataLoader(Subset(u.dataset, idx), batch_size=info.batch_size,
                                              shuffle=shuffle, collate_fn=neural_collate)
     out.mkdir(parents=True, exist_ok=True)
-    cfg = dict(run=run_id(unit, model, seed), unit=unit, model=model, seed=seed, tier=info.tier,
+    cfg = dict(run=run_id(unit, model, seed), unit=unit, model=model, seed=seed, tier=tier, split=split,
+               n_subset=n_subset, tile=tile_n, population=len(population) if population is not None else None,
                F=u.F, N=u.N, dt_ms=info.dt_ms, signed=info.signed, head_bn=head_bn,
                audio_fs=audio_fs, batch_size=info.batch_size, chunks=info.chunks,
                loss=recipe["loss"], lr=lr, weight_decay=wd, l1_rel=recipe["l1"], l1_lambda=lam,
@@ -209,7 +226,8 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
                n_test=len(u.test), params=sum(p.numel() for p in m.parameters()),
                smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
     hist = _fit_and_save(net, m, loader(u.train, True), loader(u.val, False), loss_fn, optimizer, device,
-                         out, smoke, max_epochs, kind=dict(unit=unit, model=model, seed=seed))
+                         out, smoke, max_epochs, kind=dict(unit=unit, model=model, seed=seed, tier=tier, split=split,
+                                                           n_subset=n_subset, population=cfg["population"]))
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
            for h in hist]
     cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
