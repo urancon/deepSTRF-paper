@@ -1,0 +1,15 @@
+population,unit,n,latency_ms
+IC 2p,bagur_2p,5936,
+TH 2p,bagur_2p,3969,
+AC 2p,bagur_2p,19414,
+AC 2p (G),gosselin_ac,2988,
+CN (G),gosselin_ephys,338,15.0
+IC (G),gosselin_ephys,174,30.0
+IC (B),bagur_ephys,442,40.0
+TH (B),bagur_ephys,484,40.0
+MLd,aa2,136,20.0
+OV,aa2,59,15.0
+Field L,aa2,186,30.0
+CM,aa2,36,35.0
+mouse (Bagur calibration),bagur_ephys,31,5.0
+AA2 input (mel),aa2,32,5.0

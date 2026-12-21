@@ -1,0 +1,61 @@
+reference,family,measure,value
+mouse 2p (Bagur frames),spectral,Id,0.2372184259759504
+mouse 2p (Bagur frames),spectral,Sq,0.431965886176736
+mouse 2p (Bagur frames),spectral,gap,-0.1947474602007856
+mouse 2p (Bagur frames),temporal,Id,0.9964441172479976
+mouse 2p (Bagur frames),temporal,Sq,0.7472151235218981
+mouse 2p (Bagur frames),temporal,gap,0.24922899372609952
+mouse 2p (Bagur frames),both,Id,0.6039393806978675
+mouse 2p (Bagur frames),both,Sq,0.3251964256012249
+mouse 2p (Bagur frames),both,gap,0.27874295509664254
+mouse 2p (Bagur frames),distinct,Id,0.18472207110461086
+mouse 2p (Bagur frames),distinct,Sq,0.2766253397285644
+mouse 2p (Bagur frames),distinct,gap,-0.09190326862395354
+AC 2p (G) (Gosselin frames),spectral,Id,0.2743698821390993
+AC 2p (G) (Gosselin frames),spectral,Sq,0.6485347418712214
+AC 2p (G) (Gosselin frames),spectral,gap,-0.3741648597321221
+AC 2p (G) (Gosselin frames),temporal,Id,0.9970510671088124
+AC 2p (G) (Gosselin frames),temporal,Sq,0.7552680211744823
+AC 2p (G) (Gosselin frames),temporal,gap,0.2417830459343301
+AC 2p (G) (Gosselin frames),both,Id,0.6568855950333929
+AC 2p (G) (Gosselin frames),both,Sq,0.45820980182616916
+AC 2p (G) (Gosselin frames),both,gap,0.19867579320722378
+AC 2p (G) (Gosselin frames),distinct,Id,0.2434774278843353
+AC 2p (G) (Gosselin frames),distinct,Sq,0.43178099518505975
+AC 2p (G) (Gosselin frames),distinct,gap,-0.18830356730072445
+mouse (Gosselin calibration),spectral,Id,0.27436988213909924
+mouse (Gosselin calibration),spectral,Sq,0.6076778556740179
+mouse (Gosselin calibration),spectral,gap,-0.33330797353491864
+mouse (Gosselin calibration),temporal,Id,0.9970510671088124
+mouse (Gosselin calibration),temporal,Sq,0.6306487497126732
+mouse (Gosselin calibration),temporal,gap,0.36640231739613927
+mouse (Gosselin calibration),both,Id,0.6568855950333932
+mouse (Gosselin calibration),both,Sq,0.3741846982087266
+mouse (Gosselin calibration),both,gap,0.2827008968246666
+mouse (Gosselin calibration),distinct,Id,0.24347742788433532
+mouse (Gosselin calibration),distinct,Sq,0.3568003977669367
+mouse (Gosselin calibration),distinct,gap,-0.1133229698826014
+mouse (Bagur calibration),spectral,Id,0.237218426364079
+mouse (Bagur calibration),spectral,Sq,0.4009054282991479
+mouse (Bagur calibration),spectral,gap,-0.16368700193506888
+mouse (Bagur calibration),temporal,Id,0.9964441172882931
+mouse (Bagur calibration),temporal,Sq,0.6255863576124903
+mouse (Bagur calibration),temporal,gap,0.3708577596758028
+mouse (Bagur calibration),both,Id,0.603939379968954
+mouse (Bagur calibration),both,Sq,0.2717842316865168
+mouse (Bagur calibration),both,gap,0.3321551482824372
+mouse (Bagur calibration),distinct,Id,0.18472207058125475
+mouse (Bagur calibration),distinct,Sq,0.2294689970453888
+mouse (Bagur calibration),distinct,gap,-0.04474692646413406
+AA2 input (mel),spectral,Id,0.12236732230451208
+AA2 input (mel),spectral,Sq,0.16096825964171207
+AA2 input (mel),spectral,gap,-0.03860093733719999
+AA2 input (mel),temporal,Id,0.9957669562446055
+AA2 input (mel),temporal,Sq,0.5122640678378265
+AA2 input (mel),temporal,gap,0.483502888406779
+AA2 input (mel),both,Id,0.40892494725778245
+AA2 input (mel),both,Sq,0.1270438104365073
+AA2 input (mel),both,gap,0.28188113682127514
+AA2 input (mel),distinct,Id,0.0450406565969944
+AA2 input (mel),distinct,Sq,0.04297906383780764
+AA2 input (mel),distinct,gap,0.002061592759186756

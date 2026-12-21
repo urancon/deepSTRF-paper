@@ -1,0 +1,61 @@
+population,measure,path,break_log2
+CN (G),Id,tmp_down,
+CN (G),Id,tmp_up,
+CN (G),Id,shf,
+CN (G),Al,tmp_down,
+CN (G),Al,tmp_up,
+CN (G),Al,shf,
+IC (G),Id,tmp_down,
+IC (G),Id,tmp_up,
+IC (G),Id,shf,
+IC (G),Al,tmp_down,
+IC (G),Al,tmp_up,1.4480795920141456
+IC (G),Al,shf,4.9483099288219865
+IC (B),Id,tmp_down,
+IC (B),Id,tmp_up,
+IC (B),Id,shf,
+IC (B),Al,tmp_down,
+IC (B),Al,tmp_up,1.6977063606435612
+IC (B),Al,shf,5.442158403171144
+TH (B),Id,tmp_down,
+TH (B),Id,tmp_up,
+TH (B),Id,shf,
+TH (B),Al,tmp_down,
+TH (B),Al,tmp_up,1.4147731553702636
+TH (B),Al,shf,6.004075456538571
+MLd,Id,tmp_down,
+MLd,Id,tmp_up,
+MLd,Id,shf,
+MLd,Al,tmp_down,
+MLd,Al,tmp_up,1.3513377245444897
+MLd,Al,shf,5.022503419240643
+OV,Id,tmp_down,
+OV,Id,tmp_up,
+OV,Id,shf,
+OV,Al,tmp_down,
+OV,Al,tmp_up,
+OV,Al,shf,4.179616498490489
+Field L,Id,tmp_down,
+Field L,Id,tmp_up,
+Field L,Id,shf,
+Field L,Al,tmp_down,
+Field L,Al,tmp_up,1.3808917838086268
+Field L,Al,shf,5.41201350895537
+CM,Id,tmp_down,
+CM,Id,tmp_up,
+CM,Id,shf,
+CM,Al,tmp_down,-1.24996231388874
+CM,Al,tmp_up,0.7520344326464081
+CM,Al,shf,6.04735581258931
+mouse (Bagur calibration),Id,tmp_down,
+mouse (Bagur calibration),Id,tmp_up,
+mouse (Bagur calibration),Id,shf,
+mouse (Bagur calibration),Al,tmp_down,
+mouse (Bagur calibration),Al,tmp_up,
+mouse (Bagur calibration),Al,shf,
+AA2 input (mel),Id,tmp_down,
+AA2 input (mel),Id,tmp_up,
+AA2 input (mel),Id,shf,
+AA2 input (mel),Al,tmp_down,
+AA2 input (mel),Al,tmp_up,
+AA2 input (mel),Al,shf,
