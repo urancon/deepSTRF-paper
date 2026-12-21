@@ -16,12 +16,16 @@ Each folder has the same commands: `train` (one run per call, listed in `runs.ya
 The result tables of our own runs ship in `<folder>/results/`, so every figure can be
 redrawn in seconds without data or GPU.
 
+Each folder's README gives its commands and compute, and its `VALIDATION.md` compares the repository's
+outputs with the paper's analysis files. Paper compute (A100-hours): benchmark ~685, rsa 0 (reuses the
+benchmark models), readout ~16 (one joint model), scaling ~1,050.
+
 ## Install
 
 ```bash
 conda create -n deepstrf-paper python=3.11
 conda activate deepstrf-paper
-pip install -e ".[dev]"
+pip install -e ".[dev,readout]"      # readout: the pinned UMAP / scikit-learn of the readout figure
 ```
 
 ## Data
@@ -69,3 +73,7 @@ seed-to-seed variation, for these reasons:
   validation sounds) is 2 % lower.
 - **Espejo 2019 test sound `Oxford_male2b`** contains an excerpt of a training sound. The split is
   kept as trained.
+
+The readout and scaling figures were not retrained: their result tables are the paper runs' own scores,
+rebuilt with this repository's code (`readout/VALIDATION.md`, `scaling/VALIDATION.md` list the checks and
+the few differences, all below 0.003 on plotted values).
