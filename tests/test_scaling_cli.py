@@ -85,3 +85,24 @@ def test_paired_delta():
     m, sd, n = evaluate.paired_delta([0.65, 0.64, 0.70], alone)
     assert n == 3 and m == pytest.approx(np.mean([0.05, 0.02, 0.70 - 0.61]))     # missing alone seed -> its mean
     assert sd == pytest.approx(np.std([0.05, 0.02, 0.09]))
+
+
+def test_failed_rule_refuses_missing_references():
+    with pytest.raises(ValueError, match="reference"):
+        evaluate.failed({"a": 0.5}, [])
+    with pytest.raises(ValueError, match="reference"):
+        evaluate.failed({"a": 0.5}, [0.6, None])
+
+
+def test_best_val_from_history(tmp_path):
+    import json
+    from scaling import tables
+    (tmp_path / "history.json").write_text(json.dumps([{"val_cc": [0.1, 0.3]}, {"val_cc": [0.5, float("nan")]},
+                                                       {"val_cc": [0.2, 0.2]}]))
+    assert tables.best_val(tmp_path, {}) == pytest.approx(0.5)
+    assert tables.best_val(tmp_path, {"best_val_cc": 0.7}) == 0.7
+
+
+def test_aa2_finetuning_target_in_the_finch_format():
+    r = runs.parse("ft__aa2__statenet__ft_full__seed1")
+    assert r.unit == "finch_aa2" and r.fit_kwargs()["split"] == "seeds"

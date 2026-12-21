@@ -19,6 +19,20 @@ BENCH_RUNS = sorted({f"{u}__{m}__seed{k}" for u, m in runs.SPEC["size"]["units"]
                     | {f"aa2__statenet__seed{k}" for k in runs.SPEC["seeds"]})
 
 
+def best_val(d: Path, cfg: dict):
+    """The run's best validation cc (mean over neurons at the best epoch): config.json, else history.json (runs
+    trained before the value was recorded)."""
+    if cfg.get("best_val_cc") is not None:
+        return cfg["best_val_cc"]
+    f = d / "history.json"
+    if not f.exists():
+        return None
+    import numpy as np
+    v = [float(np.nanmean(np.asarray(h["val_cc"], dtype=float))) for h in json.load(open(f)) if "val_cc" in h]
+    v = [x for x in v if np.isfinite(x)]
+    return max(v) if v else None
+
+
 def _read(d: Path, rid: str, dataset=None):
     f = d / "neurons.csv"
     if not f.exists():
@@ -30,7 +44,7 @@ def _read(d: Path, rid: str, dataset=None):
     cfg = json.load(open(d / "config.json"))
     if cfg.get("smoke") or cfg.get("max_epochs") is not None:
         return None, None                      # smoke / capped runs never enter the tables
-    return df[["run", "dataset", "cell_id", "raw_cc", "cc_norm"]], cfg.get("best_val_cc")
+    return df[["run", "dataset", "cell_id", "raw_cc", "cc_norm"]], best_val(d, cfg)
 
 
 def training_neuron_hours(rid: str) -> dict:

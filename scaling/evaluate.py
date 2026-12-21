@@ -78,7 +78,11 @@ def reference_median(nr: pd.DataFrame, ref_cells) -> float:
 
 
 def failed(best: dict, reference) -> dict:
-    thr = 0.5 * float(np.median(list(reference)))
+    ref = list(reference)
+    if not ref or any(v is None or not np.isfinite(v) for v in ref):
+        raise ValueError(f"failed-fit rule: a reference fit has no best val cc ({ref}); "
+                         "score the reference runs first (their config.json or history.json)")
+    thr = 0.5 * float(np.median(ref))
     return {k: (v is not None and np.isfinite(v) and v < thr) for k, v in best.items()}
 
 
@@ -100,7 +104,7 @@ def panel_a(nr, meta) -> pd.DataFrame:
         for t in runs.SPEC["size"]["tiers"]:
             for k in seeds:
                 ids[(t, k)] = f"benchmark:{u}__{m}__seed{k}" if (t == nat and k < 3) else f"size__{u}__{m}__t{t}__seed{k}"
-        ref = [meta.get(ids[(nat, k)]) for k in seeds if meta.get(ids[(nat, k)]) is not None]
+        ref = [meta.get(ids[(nat, k)]) for k in seeds]
         fl = failed({key: meta.get(i) for key, i in ids.items()}, ref)
         for (t, k), i in ids.items():
             rows.append(dict(dataset=u, model=m, tier=t, seed=k, benchmark_size=t == nat, run=i,
@@ -194,7 +198,7 @@ def panel_e(nr, meta) -> pd.DataFrame:
             fl = {i: False for i in ids}
             if cond == "scratch" and t in E_FAILED_REF:
                 ref = [meta.get(E_FAILED_REF[t].format(k=k)) for k in runs.SPEC["seeds"]]
-                fl = failed({i: meta.get(i) for i in ids}, [v for v in ref if v is not None])
+                fl = failed({i: meta.get(i) for i in ids}, ref)
             for k, i in zip(runs.SPEC["seeds"], ids):
                 rows.append(dict(target=t, species="ferret" if t in SPECIES["ferret"] else "finch", condition=cond,
                                  seed=k, run=i, cc_norm=run_median(nr, i, t), best_val_cc=meta.get(i), failed=fl[i]))

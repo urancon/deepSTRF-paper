@@ -14,7 +14,8 @@ from common import data
 
 SPEC = yaml.safe_load(open(Path(__file__).with_name("runs.yaml")))
 NATIVE = {u: data.UNITS[u].tier for u in SPEC["size"]["units"]}
-FT_UNIT = {"nat4": "nat4", "espejo": "espejo", "ns1f": "ns1f", "aa2": "aa2", "le32": "finch_le32"}
+# fine-tuning targets: the finch ones in the AA2 format of their AA4 core (AA2 at the paper's input scale)
+FT_UNIT = {"nat4": "nat4", "espejo": "espejo", "ns1f": "ns1f", "aa2": "finch_aa2", "le32": "finch_le32"}
 
 
 @functools.lru_cache(maxsize=None)
@@ -49,8 +50,7 @@ class Run:
         if self.split:
             kw["split"] = self.split
         if self.n is not None:
-            base = "le" if self.unit == "le" else self.unit
-            kw["train_subset"] = _frozen("subsets")[base]["subsets"][str(self.seed)][str(self.n)]
+            kw["train_subset"] = _frozen("subsets")[self.unit]["subsets"][str(self.seed)][str(self.n)]
         if self.N is not None:
             kw["population"] = _frozen("populations")[self.unit][str(self.seed)][str(self.N)][str(self.g)]
         if self.ft_arm is not None:

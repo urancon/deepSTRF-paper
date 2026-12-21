@@ -7,8 +7,8 @@ Writes <out>/<run id>/{best.pt, history.json, config.json}; <out> is runs/scalin
 Fine-tuning runs start from their source's best.pt: 'benchmark:<id>' in --benchmark (runs/benchmark, i.e. the
 benchmark's ICNet on Wingert, trained with python -m benchmark.train), any other source in <out>; a missing
 source stops the run. A finished run is skipped; one finished with other --smoke / --max-epochs settings is
-refused; a killed run resumes. Run ids and compute: scaling/runs.yaml (about 1,100 A100-hours in all, 790 of
-them the Wingert joint fits of panel D).
+refused; a killed run resumes. Run ids and compute: scaling/runs.yaml (about 1,050 A100-hours of paper runs in
+all, 790 of them the ferret joint fits of panel D, most of it the combinations with Wingert).
 """
 import argparse
 import json
