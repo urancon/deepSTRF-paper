@@ -7,7 +7,7 @@ datasets.
 | folder | figure | status |
 |---|---|---|
 | `benchmark/` | seven models on 15 datasets (16 spokes) | done |
-| `rsa/` | spatial vs spatio-temporal similarity in mouse and finch models | to come |
+| `rsa/` | time-averaged vs time-resolved codes in mouse and finch models | done |
 | `readout/` | joint ferret model: readout map, response properties, decoding | to come |
 | `scaling/` | model size, data scaling, pooling datasets, pre-training | to come |
 

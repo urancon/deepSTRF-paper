@@ -1,9 +1,9 @@
 """Source recordings of the natural probes.
 
-ESC-50 (Piczak 2015; 2000 five-second clips, 44.1 kHz, CC BY-NC 3.0): data_paths.json key "esc50" = the
+ESC-50 (Piczak 2015, doi:10.1145/2733373.2806390; 2000 five-second clips, 44.1 kHz, CC BY-NC 3.0): data_paths.json key "esc50" = the
 folder holding audio/ and meta/; otherwise the GitHub archive is downloaded (about 600 MB) into the
 deepSTRF cache.
-InsectSet459 v1.1 (Faiss & Stowell, Zenodo 10.5281/zenodo.18554693, CC BY 4.0; each recording keeps its
+InsectSet459 v1.1 (Faiß & Stowell, Zenodo 10.5281/zenodo.18554693, CC BY 4.0; each recording keeps its
 own CC licence, listed in rsa/natural_clips.json): data_paths.json key "insectset459" = a folder holding
 the WAVs; otherwise only the needed recordings are extracted from the record's Test.zip by HTTP range
 requests (no need to fetch the 16 GB archive).
