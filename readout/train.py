@@ -6,7 +6,7 @@
 Writes <out>/<run id>/{best.pt, history.json, config.json}; <out> is runs/benchmark, or runs/smoke with --smoke.
 A finished run (config.json present) is skipped; one finished with other --smoke / --max-epochs settings is
 refused. A killed run resumes from its last epoch. ICNet trains on CUDA or CPU, never on MPS (wrong conv1d
-gradients). The full run took about a day on one A100 and needs about 30 GB of host memory.
+gradients). The paper's run took 985 min (88 epochs) on one A100 and needs about 30 GB of host memory.
 """
 import argparse
 import json

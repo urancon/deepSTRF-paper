@@ -2,7 +2,7 @@
 
   python -m readout.evaluate [RUN_DIR] [--out readout/results] [--cache runs/readout/cache] [--device cpu]
 
-RUN_DIR defaults to runs/benchmark/joint4__icnet__seed0 (smoke and capped runs are refused). Steps, about an hour on a
+RUN_DIR defaults to runs/benchmark/joint4__icnet__seed0 (smoke and capped runs are refused). The --cache files record the sounds, neurons, data folder and code version (SCHEMA) they were made for, and are recomputed when any differs. Steps, about an hour on a
 laptop CPU (most of it the Wingert cochleagrams, cached in --cache), ~25 GB of memory at peak:
   1. test scores, labels and readouts of every neuron (readout/neurons.py);
   2. the 32-band cochleagrams of every sound the model reads (readout/strf.py), cached;
@@ -23,11 +23,27 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from common import joint
+from common import data, joint
 from readout import decode, map as rmap, neurons, properties, recordings, strf
 
 ICONS = Path(__file__).with_name("icons.json")
 DSETS = ("nat4", "espejo", "ns1", "wingert")
+
+
+SCHEMA = "readout-props-1"          # bump when properties.py / strf.py / recordings.py change what they compute
+
+
+def cached(f: Path, meta: dict, compute) -> dict:
+    """Load f if it was made for the same `meta` (sound keys, cell ids, data folder, SCHEMA), else compute and save."""
+    tag = json.dumps(dict(meta, schema=SCHEMA), sort_keys=True, default=str)
+    if f.exists():
+        z = np.load(f, allow_pickle=True)
+        if "_meta" in z and str(z["_meta"]) == tag:
+            return {k: z[k] for k in z.files if k != "_meta"}
+        print(f"  {f.name}: made for other sounds, neurons, data or code; recomputing", flush=True)
+    out = compute()
+    np.savez(f, _meta=np.array(tag), **out)
+    return out
 
 
 def check_run(run_dir):
@@ -43,14 +59,14 @@ def cochleagrams(j, cache: Path) -> dict:
     cache.mkdir(parents=True, exist_ok=True)
     out = {}
     for d in DSETS:
-        f = cache / f"gt32_{d}.npz"
-        if f.exists():
-            G = list(np.load(f, allow_pickle=True)["G"])
-        else:
+        def make(d=d):
             G = [strf.cochleagram(j.dataset.stims[i][0].numpy()).astype(np.float32) for i in j.sounds[d]]
             arr = np.empty(len(G), object)
             arr[:] = G
-            np.savez(f, G=arr)
+            return {"G": arr}
+        keys = [joint.key(j.dataset.stim_meta[i]["name"]) for i in j.sounds[d]]
+        G = list(cached(cache / f"gt32_{d}.npz", dict(keys=keys, data=data.data_paths().get(d)), make)["G"])
+        assert len(G) == len(keys)
         out[d] = strf.compress(G)
         print(f"  cochleagrams {d}: {len(G)}", flush=True)
     return out
@@ -142,12 +158,9 @@ def evaluate(run_dir, out, cache, device="cpu"):
     gc.collect()
     props = {}
     for d in DSETS:
-        f = Path(cache) / f"props_{d}.npz"            # the recordings' properties do not depend on the run
-        if f.exists():
-            props[d] = dict(np.load(f))
-        else:
-            props[d] = dataset_properties(d, specs[d], test[d], keys[d], list(t.cell_id[t.dataset == d]))
-            np.savez(f, **props[d])
+        cells = list(t.cell_id[t.dataset == d])
+        props[d] = cached(Path(cache) / f"props_{d}.npz", dict(keys=keys[d], cells=cells, data=data.data_paths().get(d)),
+                          lambda d=d, cells=cells: dataset_properties(d, specs[d], test[d], keys[d], cells))
     for k in ("rate", "snr", "timescale", "on_n", "off_n", "strf_test_r2", "strf_test_cc"):
         t[k] = np.concatenate([props[d][k] for d in DSETS])
     strfs = np.concatenate([props[d]["strf"] for d in DSETS])

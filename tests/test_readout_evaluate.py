@@ -27,3 +27,16 @@ def test_tables_from_fake_parts(tmp_path):
     assert list(icons["strf"]) == ["b"] and np.array(icons["strf"]["b"]).shape == (32, 25)
     assert json.load(open(tmp_path / "decode.json")) == {"within": {}}
     assert json.load(open(tmp_path / "text_numbers.json")) == {"x": 1}
+
+
+def test_cache_recomputes_when_its_keys_differ(tmp_path):
+    calls = []
+    def compute():
+        calls.append(1)
+        return {"rate": np.arange(3.0)}
+    f = tmp_path / "props_x.npz"
+    a = evaluate.cached(f, dict(keys=["s1", "s2"], cells=["a", "b", "c"]), compute)
+    b = evaluate.cached(f, dict(keys=["s1", "s2"], cells=["a", "b", "c"]), compute)
+    assert len(calls) == 1 and np.array_equal(a["rate"], b["rate"])
+    evaluate.cached(f, dict(keys=["s1", "s3"], cells=["a", "b", "c"]), compute)       # other sounds
+    assert len(calls) == 2

@@ -113,3 +113,12 @@ def test_a_killed_run_resumes(tmp_path, monkeypatch):
     assert calls["n"] == 3 and cfg["epochs"] == 2           # epoch 0 was not trained again
     assert hist[0]["train_loss"] == pytest.approx(float(first["train_loss"]))
     assert not (tmp_path / "sn" / "_state.pt").exists()
+
+
+def test_resume_refuses_state_of_another_kind(tmp_path):
+    from common import train
+    train._check_resume(tmp_path, dict(smoke=True, max_epochs=None))      # fresh folder: records the kind
+    (tmp_path / "_state.pt").write_bytes(b"x")                            # killed mid-run
+    train._check_resume(tmp_path, dict(smoke=True, max_epochs=None))      # same kind resumes
+    with pytest.raises(SystemExit, match="_state.pt"):
+        train._check_resume(tmp_path, dict(smoke=False, max_epochs=None))

@@ -209,7 +209,7 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
                n_test=len(u.test), params=sum(p.numel() for p in m.parameters()),
                smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
     hist = _fit_and_save(net, m, loader(u.train, True), loader(u.val, False), loss_fn, optimizer, device,
-                         out, smoke, max_epochs)
+                         out, smoke, max_epochs, kind=dict(unit=unit, model=model, seed=seed))
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
            for h in hist]
     cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
@@ -220,14 +220,25 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
     return cfg
 
 
+def _check_resume(out: Path, kind: dict) -> None:
+    """A killed run resumes only into a run of the same kind (smoke, epoch cap, unit or arm, model, seed)."""
+    kind = json.loads(json.dumps(kind))
+    f = out / "_kind.json"
+    if (out / "_state.pt").exists() and f.exists() and json.load(open(f)) != kind:
+        raise SystemExit(f"{out}/_state.pt belongs to another run ({json.load(open(f))}); "
+                         f"not resuming it as {kind}. Delete it or choose another --out.")
+    json.dump(kind, open(f, "w"))
+
+
 def _fit_and_save(net, m, train_loader, val_loader, loss_fn, optimizer, device, out: Path, smoke: bool,
-                  max_epochs: Optional[int]) -> list:
+                  max_epochs: Optional[int], kind: Optional[dict] = None) -> list:
     """The benchmark schedule; saves the best-on-val weights of `m` (the model inside `net`) to best.pt.
     A state file is written every epoch, so a killed run resumes."""
     schedule = dict(SMOKE_SCHEDULE if smoke else SCHEDULE)
     if max_epochs is not None:
         schedule["max_epochs"] = min(schedule["max_epochs"], max_epochs)
     state = out / "_state.pt"
+    _check_resume(out, dict(kind or {}, smoke=smoke, max_epochs=max_epochs))
     if not state.exists():
         (out / "_best_net.pt").unlink(missing_ok=True)   # no stale best from an older run
     fitter = Fitter(net, train_loader, val_loader, loss_fn=loss_fn, optimizer=optimizer, device=device,
@@ -238,6 +249,7 @@ def _fit_and_save(net, m, train_loader, val_loader, loss_fn, optimizer, device, 
     torch.save(m.state_dict(), out / "best.pt")      # best-on-val weights, restored by Fitter
     (out / "_best_net.pt").unlink(missing_ok=True)
     state.unlink(missing_ok=True)
+    (out / "_kind.json").unlink(missing_ok=True)
     return hist
 
 
@@ -273,7 +285,8 @@ def fit_joint(arm: str, model: str, seed: int, out_dir, smoke: bool = False, dev
                resp_sd_median={k: float(v.median()) for k, v in j.resp_sd.items()},
                n_train=len(j.train), n_val=len(j.val), params=sum(p.numel() for p in m.parameters()),
                smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
-    hist = _fit_and_save(m, m, train_l, val_l, loss_fn, optimizer, device, out, smoke, max_epochs)
+    hist = _fit_and_save(m, m, train_l, val_l, loss_fn, optimizer, device, out, smoke, max_epochs,
+                         kind=dict(arm=arm, model=model, seed=seed, tier=tier))
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmean()) for h in hist]
     cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i] if math.isfinite(vcc[i])
                                                  else -1e9), minutes=round((time.time() - t0) / 60, 2))
