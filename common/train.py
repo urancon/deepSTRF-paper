@@ -208,28 +208,77 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
                stim_scale=u.stim_scale, n_train=len(u.train), n_val=len(u.val),
                n_test=len(u.test), params=sum(p.numel() for p in m.parameters()),
                smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
-    schedule = dict(SMOKE_SCHEDULE if smoke else SCHEDULE)
-    if max_epochs is not None:
-        schedule["max_epochs"] = min(schedule["max_epochs"], max_epochs)
-    state = out / "_state.pt"                   # written every epoch: a killed run resumes
-    if not state.exists():
-        (out / "_best_net.pt").unlink(missing_ok=True)   # no stale best from an older run
-    fitter = Fitter(net, loader(u.train, True), loader(u.val, False), loss_fn=loss_fn,
-                    optimizer=optimizer, device=device, ckpt_path=out / "_best_net.pt",
-                    state_path=state,
-                    val_metrics={"cc": StreamingCorrcoef(),
-                                 "cc_norm": StreamingCorrcoef("schoppe")},
-                    **schedule)
-    hist = fitter.fit()
-    torch.save(m.state_dict(), out / "best.pt")      # best-on-val weights, restored by Fitter
-    (out / "_best_net.pt").unlink(missing_ok=True)
-    state.unlink(missing_ok=True)
+    hist = _fit_and_save(net, m, loader(u.train, True), loader(u.val, False), loss_fn, optimizer, device,
+                         out, smoke, max_epochs)
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
            for h in hist]
     cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
                                                  if math.isfinite(vcc[i]) else -1e9),
                minutes=round((time.time() - t0) / 60, 2))
     json.dump(_jsonable(hist), open(out / "history.json", "w"))
+    json.dump(cfg, open(out / "config.json", "w"), indent=1)
+    return cfg
+
+
+def _fit_and_save(net, m, train_loader, val_loader, loss_fn, optimizer, device, out: Path, smoke: bool,
+                  max_epochs: Optional[int]) -> list:
+    """The benchmark schedule; saves the best-on-val weights of `m` (the model inside `net`) to best.pt.
+    A state file is written every epoch, so a killed run resumes."""
+    schedule = dict(SMOKE_SCHEDULE if smoke else SCHEDULE)
+    if max_epochs is not None:
+        schedule["max_epochs"] = min(schedule["max_epochs"], max_epochs)
+    state = out / "_state.pt"
+    if not state.exists():
+        (out / "_best_net.pt").unlink(missing_ok=True)   # no stale best from an older run
+    fitter = Fitter(net, train_loader, val_loader, loss_fn=loss_fn, optimizer=optimizer, device=device,
+                    ckpt_path=out / "_best_net.pt", state_path=state,
+                    val_metrics={"cc": StreamingCorrcoef(), "cc_norm": StreamingCorrcoef("schoppe")},
+                    **schedule)
+    hist = fitter.fit()
+    torch.save(m.state_dict(), out / "best.pt")      # best-on-val weights, restored by Fitter
+    (out / "_best_net.pt").unlink(missing_ok=True)
+    state.unlink(missing_ok=True)
+    return hist
+
+
+def fit_joint(arm: str, model: str, seed: int, out_dir, smoke: bool = False, device: str = "auto",
+              max_epochs: Optional[int] = None, tier: str = "XL") -> dict:
+    """Train a waveform model on a joint arm (common/joint.py); writes best.pt, history.json, config.json.
+    Recipe: the model's benchmark recipe (ICNet: Poisson, AdamW lr 4e-4), batch 32, output started at the
+    mean training response, monitor = mean validation raw cc over all neurons."""
+    from common import joint
+    if model not in models.WAVEFORM_MODELS:
+        raise ValueError(f"joint fits use waveform models, not {model!r}")
+    out = Path(out_dir)
+    recipe = models.RECIPE[model]
+    device = pick_device(device, model)
+    t0 = time.time()
+    j = joint.build(arm, seed, smoke=smoke)
+    set_random_seed(seed)
+    m = models.build(model, tier, 0, j.N, joint.DT_MS, signed=False, audio_fs=joint.AUDIO_FS)
+    models.init_output(m, model, j.base_rate[0], 0.0, False)
+    loss_fn = lambda p, g, **kw: poisson_loss(p, g, log_input=False, **kw)       # noqa: E731
+    if recipe["loss"] != "poisson":
+        loss_fn = mse_loss
+    optimizer = torch.optim.AdamW(m.parameters(), lr=recipe["lr"], weight_decay=WEIGHT_DECAY)
+    train_l = DataLoader(Subset(j.dataset, j.train), batch_size=joint.BATCH_SIZE, shuffle=True,
+                         collate_fn=neural_collate, generator=torch.Generator().manual_seed(seed))
+    val_l = DataLoader(Subset(j.dataset, j.val), batch_sampler=j.val_batches, collate_fn=neural_collate)
+    out.mkdir(parents=True, exist_ok=True)
+    cfg = dict(run=f"{arm}__{model}__seed{seed}", arm=arm, model=model, seed=seed, tier=tier, N=j.N,
+               dt_ms=joint.DT_MS, audio_fs=joint.AUDIO_FS, signed=False, head_bn=False, F=0,
+               batch_size=joint.BATCH_SIZE, loss=recipe["loss"], lr=recipe["lr"], weight_decay=WEIGHT_DECAY,
+               base_rate=j.base_rate[0], resp_p99=j.base_rate[1],
+               slices={k: [s.start, s.stop] for k, s in j.slices.items()}, sizes=j.sizes,
+               resp_sd_median={k: float(v.median()) for k, v in j.resp_sd.items()},
+               n_train=len(j.train), n_val=len(j.val), params=sum(p.numel() for p in m.parameters()),
+               smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
+    hist = _fit_and_save(m, m, train_l, val_l, loss_fn, optimizer, device, out, smoke, max_epochs)
+    vcc = [float(torch.as_tensor(h["val_cc"]).nanmean()) for h in hist]
+    cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i] if math.isfinite(vcc[i])
+                                                 else -1e9), minutes=round((time.time() - t0) / 60, 2))
+    json.dump([{k: (float(torch.as_tensor(v).nanmean()) if isinstance(v, torch.Tensor) else v)
+                for k, v in h.items()} for h in hist], open(out / "history.json", "w"))
     json.dump(cfg, open(out / "config.json", "w"), indent=1)
     return cfg
 

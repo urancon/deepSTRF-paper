@@ -1,0 +1,3 @@
+# The readout figure's one run: ICNet (XL) trained jointly on NAT4 + Espejo + NS1 + Wingert, seed 0.
+# Run id = <arm>__<model>__seed<k>; the arm's datasets and split are in common/joint.py and splits/<arm>.json.
+runs: [joint4__icnet__seed0]
