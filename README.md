@@ -9,7 +9,7 @@ datasets.
 | `benchmark/` | seven models on 15 datasets (16 spokes) | done |
 | `rsa/` | time-averaged vs time-resolved codes in mouse and finch models | done |
 | `readout/` | joint ferret model: readout map, response properties, decoding | done |
-| `scaling/` | model size, data scaling, pooling datasets, pre-training | to come |
+| `scaling/` | model size, data scaling, pooling datasets, pre-training | done |
 
 Each folder has the same commands: `train` (one run per call, listed in `runs.yaml`),
 `evaluate` (test scores of trained runs), `plot` (figure from the shipped result tables).
