@@ -194,6 +194,7 @@ class Joint:
     resp_sd: dict
     base_rate: tuple
     sizes: dict = field(default_factory=dict)
+    sounds: dict = field(default_factory=dict)     # dataset -> stimulus indices of its original sounds (no pieces)
 
     @property
     def N(self) -> int:
@@ -212,14 +213,16 @@ def build(arm: str, seed: int = 0, smoke: bool = False, batch_size: int = BATCH_
         tr, va, _ = sp[k]
         resp_sd[k] = neuron_std(d, list(tr) + list(va))
         scale_responses(d, resp_sd[k])
+    n_orig = {k: len(d.stims) for k, d in dsets.items()}
     if "wingert" in dsets:
         tr, va, te = sp["wingert"]
         sp["wingert"] = (chunk(dsets["wingert"], tr), va, te)
     names = ARMS[arm]
     ds = concat_neural_datasets([dsets[k] for k in names], names=list(names))
-    tr, va, te, sl, off_s, off_n = [], [], {}, {}, 0, 0
+    tr, va, te, sl, off_s, off_n, sounds = [], [], {}, {}, 0, 0, {}
     for k in names:
         a, b, c = sp[k]
+        sounds[k] = list(range(off_s, off_s + n_orig[k]))
         tr += [off_s + i for i in a]
         va += [off_s + i for i in b]
         te[k] = [off_s + i for i in c]
@@ -235,4 +238,4 @@ def build(arm: str, seed: int = 0, smoke: bool = False, batch_size: int = BATCH_
         by.setdefault(ds.stim_meta[i].get("dataset", "all"), []).append(j)
     batches = [g[k:k + batch_size] for g in by.values() for k in range(0, len(g), batch_size)]
     return Joint(arm, ds, tr, va, te, sl, batches, resp_sd, br,
-                 sizes={k: [len(x) for x in sp[k]] for k in names})
+                 sizes={k: [len(x) for x in sp[k]] for k in names}, sounds=sounds)
