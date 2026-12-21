@@ -1,0 +1,37 @@
+# Every run of the scaling figure. Run ids:
+#   A  size__<unit>__<model>__t<tier>__seed<k>        the benchmark units at the other size tiers (the benchmark-size
+#                                                     runs are the benchmark's own, not listed here); NS1 seeds 0-5
+#   B  stim__<unit>__<model>__n<n>__seed<k>            the first n training sounds of the seed's nested order
+#      pop__<unit>__<model>__N<N>g<g>__seed<k>         population g of size N (N = 1: seed 0, 64 groups)
+#   D  joint__<arm>__icnet__seed<k>                    ferret joint pipeline (common/joint.py), every combination and
+#                                                      each dataset alone; NS1 fold = seed
+#      finch__<unit>__statenet__fold<k>                finch units in AA2's format (common/finch.py), test fold k
+#   E  ft__<target>__<model>__<arm>__seed<k>           fine-tuned from a pretrained core (common/finetune.py)
+#      ns1f__icnet__t<XL|L>__seed<k>                   NS1 from scratch, fine-tuning unit (fold = seed); L = the
+#                                                      reference fits of panel E's failed-fit rule
+#      finch__<unit>__statenet__seed<k>                finch units, benchmark-style splits: the AA4 core (aa4x), Le from
+#                                                      scratch (le32) and the finch joint model (aa2aa4le)
+# Approximate A100-hours of each family (paper runs) in `hours`.
+seeds: [0, 1, 2]
+size:
+  units: {ns1: icnet, espejo: icnet, nat4: icnet, wingert: icnet, le: statenet, aa2: statenet, aa4: statenet}
+  ns1_seeds: [0, 1, 2, 3, 4, 5]
+  tiers: [S, M, L, XL]
+stimuli:
+  nat4: {model: icnet, n: [8, 16, 32, 64, 128, 256, 517]}
+  le: {model: statenet, n: [9, 19, 38, 76], split: lef}
+neurons:
+  nat4: {model: icnet, N: [1, 16, 64, 128, 256, 512], tier: L}
+  le: {model: statenet, N: [1, 16, 64, 128, 256], split: lef}
+joint:
+  arms: [nat4, espejo, ns1, wingert, joint, nat4_ns1, espejo_ns1, nat4_wingert, espejo_wingert, ns1_wingert,
+         joint3, nat4_espejo_wingert, nat4_ns1_wingert, espejo_ns1_wingert, joint4]
+finch_folds: [aa2, aa4x, le32, aa2aa4, aa2le, aa4le, aa2aa4le]
+finch_seeds: [aa4x, le32, aa2aa4le]
+finetune:
+  arms: [ft_full, ft_frozen]
+  core_lr_mult: 0.1
+  icnet: {targets: [nat4, espejo, ns1f], source: "benchmark:wingert__icnet__seed{k}"}
+  statenet: {targets: [aa2, le32], source: "finch__aa4x__statenet__seed{k}"}
+hours: {size: 161, stim_nat4: 4, pop_nat4: 15, stim_le: 1, pop_le: 3, joint: 790, finch_folds: 28, finetune: 18,
+        ns1f: 0.3, finch_seeds: 23}

@@ -150,6 +150,20 @@ def _check_l_run(unit, seed, warm_from, smoke, max_epochs):
                          f"max_epochs {c.get('max_epochs')})")
 
 
+def unit_for(unit: str, model: str, seed: int, smoke: bool = False, split: Optional[str] = None,
+             population: Optional[list] = None) -> data.Unit:
+    """The data of a single-dataset fit: benchmark units (common/data.py, optionally another split file and a
+    population), finch units in AA2's format (common/finch.py) and the NS1 fine-tuning unit (common/finetune.py)."""
+    if unit.startswith("finch_"):
+        from common import finch
+        return finch.build(unit, seed, kind=split or "folds", smoke=smoke)
+    if unit == "ns1f":
+        from common import finetune as ft
+        return ft.build_ns1f(seed, smoke=smoke)
+    return data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS, split=split,
+                      population=population)
+
+
 def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_from=None,
         head_bn: bool = False, device: str = "auto", max_epochs: Optional[int] = None,
         tier: Optional[str] = None, train_subset: Optional[list] = None, population: Optional[list] = None,
@@ -171,15 +185,7 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
         _check_l_run(unit, seed, warm_from, smoke, max_epochs)
     device = pick_device(device, model)
     t0 = time.time()
-    if unit.startswith("finch_"):
-        from common import finch
-        u = finch.build(unit, seed, kind=split or "folds", smoke=smoke)
-    elif unit == "ns1f":
-        from common import finetune as ft
-        u = ft.build_ns1f(seed, smoke=smoke)
-    else:
-        u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS, split=split,
-                       population=population)
+    u = unit_for(unit, model, seed, smoke=smoke, split=split, population=population)
     info = u.info
     src_cfg = None
     if finetune is not None:
@@ -261,10 +267,11 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
                              out, smoke, max_epochs, kind=dict(unit=unit, model=model, seed=seed, tier=tier, split=split,
                                                                n_subset=n_subset, population=cfg["population"],
                                                                finetune=finetune and finetune["arm"]))
-    vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
-           for h in hist]
-    cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
-                                                 if math.isfinite(vcc[i]) else -1e9),
+    vmean = [float(torch.as_tensor(h["val_cc"]).nanmean()) if "val_cc" in h else float("nan") for h in hist]
+    best = max(range(len(vmean)), key=lambda i: vmean[i] if math.isfinite(vmean[i]) else -1e9)
+    # best_val_cc: the monitored score (mean val cc over neurons) at the restored epoch; the scaling figure's
+    # failed-fit rule compares it across runs
+    cfg.update(epochs=len(hist), best_epoch=best, best_val_cc=vmean[best],
                minutes=round((time.time() - t0) / 60, 2))
     json.dump(_jsonable(hist), open(out / "history.json", "w"))
     json.dump(cfg, open(out / "config.json", "w"), indent=1)
@@ -342,8 +349,8 @@ def fit_joint(arm: str, model: str, seed: int, out_dir, smoke: bool = False, dev
     hist = _fit_and_save(m, m, train_l, val_l, loss_fn, optimizer, device, out, smoke, max_epochs,
                          kind=dict(arm=arm, model=model, seed=seed, tier=tier))
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmean()) for h in hist]
-    cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i] if math.isfinite(vcc[i])
-                                                 else -1e9), minutes=round((time.time() - t0) / 60, 2))
+    best = max(range(len(vcc)), key=lambda i: vcc[i] if math.isfinite(vcc[i]) else -1e9)
+    cfg.update(epochs=len(hist), best_epoch=best, best_val_cc=vcc[best], minutes=round((time.time() - t0) / 60, 2))
     json.dump([{k: (float(torch.as_tensor(v).nanmean()) if isinstance(v, torch.Tensor) else v)
                 for k, v in h.items()} for h in hist], open(out / "history.json", "w"))
     json.dump(cfg, open(out / "config.json", "w"), indent=1)
