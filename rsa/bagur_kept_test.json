@@ -1,0 +1,36 @@
+{
+ "note": "Bagur ephys test sounds (29) minus the 11 Bagur et al.'s exclusion rule removes (self-reliability < 0.01 in any released population); order = the dataset's stimulus order",
+ "excluded": [
+  "tono60dB_19kHz",
+  "tono70dB_19kHz",
+  "Up24kHz",
+  "Down15kHz",
+  "Down15+24kHz",
+  "Sin3Hz24kHz",
+  "Sin20Hz24kHz",
+  "ChirpUpclose15kHz60dB",
+  "ChirpDownclose24kHz60dB",
+  "ChirpUpclose15kHz80dB",
+  "ChirpDownclose24kHz80dB"
+ ],
+ "kept": [
+  "tono60dB_5kHz",
+  "tono70dB_5kHz",
+  "tono80dB_5kHz",
+  "tono80dB_19kHz",
+  "Up6+15kHz",
+  "Up4+6+15+24kHz",
+  "UpmultiHz",
+  "Down4+6+9+24kHz",
+  "Down4+6+15+24kHz",
+  "Sin20Hz9kHz",
+  "ChirpDown4kHz60dB100ms",
+  "ChirpDown24kHz60dB100ms",
+  "ChirpDownclose6kHz60dB",
+  "ChirpDownclose9kHz60dB",
+  "ChirpDownclose15kHz60dB",
+  "ChirpDownclose6kHz80dB",
+  "ChirpDownclose9kHz80dB",
+  "ChirpDownclose15kHz80dB"
+ ]
+}
