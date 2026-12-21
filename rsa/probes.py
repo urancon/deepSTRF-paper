@@ -193,3 +193,147 @@ def write_families(out) -> None:
         meta = dict(species=sp, fs=fs, f_lo=f_lo, level_db_spl=LEVEL_DB, duration_s=DUR,
                     sounds=[dict(name=n, family=fam, spec=s) for n, fam, _, s in _named(specs)])
         (d / "meta.json").write_text(json.dumps(meta, indent=1))
+
+
+# ------------------------------------------------------------------ natural probes (subset S, 2-8 kHz)
+# 100 clips shared by both species (86 ESC-50, 14 InsectSet459), band-passed to 2-8 kHz before any
+# transformation. The clip list, onsets and shuffle permutations are frozen in natural_clips.json.
+# Versions (750 ms): orig; shf<L>: L-ms segments permuted (stored permutation), timing exact, 5-ms
+# sin^2 crossfades (2 ms for L < 30 ms); tmp<a>: tempo x a with pitch kept (phase vocoder).
+# All processing at 192 kHz; 5-ms ramps, RMS 65 dB SPL; finch copies are resampled to 48 kHz without
+# re-levelling.
+NAT_FS = 192000
+NAT_DUR = 0.75
+NAT_BAND = (2000.0, 8000.0)
+NAT_EXCERPT_S = 3.1                 # source used from the onset (tempo x 4 consumes 3 s)
+SHUFFLE_MS = (480, 375, 300, 240, 120, 60, 30, 20, 15, 10)
+TEMPO_OCT = (1 / 24, 1 / 12, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 1, 3 / 2, 2)
+SPECIES_FS = {"mouse": 192000, "finch": 48000}
+CLIPS_JSON = Path(__file__).with_name("natural_clips.json")
+
+
+def _fname(a):
+    return f"{a:.3g}"
+
+
+def tempo_name(octaves: float) -> str:
+    return f"tmp{_fname(2.0 ** octaves)}"
+
+
+NATURAL_VERSIONS = (["orig"] + [f"shf{L}" for L in SHUFFLE_MS]
+                    + [tempo_name(s * o) for o in TEMPO_OCT for s in (-1, 1)])
+
+
+def natural_clips() -> list:
+    return json.loads(CLIPS_JSON.read_text())
+
+
+def _resample(x, a, b):
+    from math import gcd
+    from scipy.signal import resample_poly
+    g = gcd(int(a), int(b))
+    return resample_poly(x, int(b) // g, int(a) // g)
+
+
+def _bandpass(x):
+    from scipy.signal import butter, sosfiltfilt
+    return sosfiltfilt(butter(4, NAT_BAND, btype="band", fs=NAT_FS, output="sos"), x)
+
+
+def _fit(x, n):
+    return x[:n] if len(x) >= n else np.pad(x, (0, n - len(x)))
+
+
+def stretch(x, a):
+    """Phase vocoder (torchaudio TimeStretch, n_fft 4096, hop 1024): duration x a, pitch kept."""
+    import torch
+    import torchaudio
+    n_fft, hop = 4096, 1024
+    win = torch.hann_window(n_fft, dtype=torch.float64)
+    X = torch.stft(torch.from_numpy(np.ascontiguousarray(x)), n_fft, hop, window=win, return_complex=True)
+    ts = torchaudio.transforms.TimeStretch(hop_length=hop, n_freq=n_fft // 2 + 1, fixed_rate=1.0 / a).double()
+    return torch.istft(ts(X[None])[0], n_fft, hop, window=win, length=int(round(len(x) * a))).numpy()
+
+
+def shuffle(x, L_ms, perm, n):
+    """Timing-exact segment shuffle: output slot p = [p L, (p + 1) L) holds source segment perm[p] of
+    x[0 : m L); each segment carries xf extra source samples that crossfade into the next slot."""
+    L = int(L_ms * NAT_FS / 1000)
+    xf = int((0.005 if L_ms >= 30 else 0.002) * NAT_FS)
+    fade = np.sin(np.linspace(0, np.pi / 2, xf)) ** 2
+    y = np.zeros(len(perm) * L + xf)
+    for p, j in enumerate(perm):
+        seg = _fit(x[j * L:(j + 1) * L + xf], L + xf).copy()
+        if p > 0:
+            seg[:xf] *= fade
+        seg[L:] *= fade[::-1]
+        y[p * L:(p + 1) * L + xf] += seg
+    return y[:n]
+
+
+def _ramp_level(x):
+    k = int(RAMP * NAT_FS)
+    w = np.ones(len(x))
+    h = np.sin(np.linspace(0, np.pi / 2, k)) ** 2
+    w[:k], w[-k:] = h, h[::-1]
+    x = x * w
+    return x / np.sqrt(np.mean(x ** 2)) * P0 * 10 ** (LEVEL_DB / 20)
+
+
+def _excerpt(clip, audio=None):
+    from rsa import sources
+    if audio is None:
+        try:
+            audio = sources.audio(clip["src"], clip["file"])
+        except FileNotFoundError as e:
+            raise FileNotFoundError(f"natural probe {clip['clip']}: {e}") from None
+    x, sr = audio
+    x = _bandpass(_resample(np.asarray(x, dtype=np.float64), sr, NAT_FS))
+    s0 = int(round(clip["onset_s"] * NAT_FS))
+    if len(x) - s0 < int(3.0 * NAT_FS):
+        raise ValueError(f"natural probe {clip['clip']}: onset {clip['onset_s']} s leaves "
+                         f"{(len(x) - s0) / NAT_FS:.2f} s of source, 3 s needed")
+    return x[s0:s0 + int(NAT_EXCERPT_S * NAT_FS)]
+
+
+_TEMPO = {tempo_name(s * o): 2.0 ** (s * o) for o in TEMPO_OCT for s in (-1, 1)}
+
+
+def _versions_pa(clip, audio=None) -> dict:
+    """{version: float64 waveform in Pa at 192 kHz}, ramped and levelled."""
+    x = _excerpt(clip, audio)
+    n = int(NAT_DUR * NAT_FS)
+    V = {"orig": x[:n].copy()}
+    for L in SHUFFLE_MS:
+        V[f"shf{L}"] = shuffle(x, L, clip["perms"][f"shf{L}"], n)
+    for v, a in _TEMPO.items():
+        m = int(round(n * a))                                     # tempo x a: m source samples -> n
+        V[v] = _fit(stretch(x[:m], n / m), n)
+    return {v: _ramp_level(V[v]) for v in NATURAL_VERSIONS}
+
+
+def _for_species(V, species):
+    fs = SPECIES_FS[species]
+    return {v: (y if fs == NAT_FS else _resample(y, NAT_FS, fs)).astype(np.float32) for v, y in V.items()}
+
+
+def render_natural(clip: dict, species: str, audio=None) -> dict:
+    """{version: float32 waveform in Pa} for one clip; audio=(waveform, rate) bypasses the source files."""
+    return _for_species(_versions_pa(clip, audio), species)
+
+
+def write_natural(out) -> None:
+    """<out>/<species>/<clip>__<version>.npy + meta.json (fs, sounds: [{name, clip, version, perm}])."""
+    clips = natural_clips()
+    for sp, fs in SPECIES_FS.items():
+        (Path(out) / sp).mkdir(parents=True, exist_ok=True)
+    meta = {sp: dict(species=sp, fs=fs, sounds=[]) for sp, fs in SPECIES_FS.items()}
+    for c in clips:
+        V = _versions_pa(c)
+        for sp in SPECIES_FS:
+            for v, y in _for_species(V, sp).items():
+                np.save(Path(out) / sp / f"{c['clip']}__{v}.npy", y)
+                meta[sp]["sounds"].append(dict(name=f"{c['clip']}__{v}", clip=c["clip"], version=v,
+                                               perm=c["perms"].get(v)))
+    for sp in SPECIES_FS:
+        (Path(out) / sp / "meta.json").write_text(json.dumps(meta[sp]))
