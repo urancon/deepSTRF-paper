@@ -111,6 +111,10 @@ def _run(unit, u, names, inputs, runs, seeds, device, cache):
     meta = dict(unit=unit, names=list(names), t=[float(v) for v in tw], runs=str(runs), seeds=list(seeds),
                 **_neurons(u))
     if cache is not None:
+        W, t_all = frames(unit, u)
+        if W is not None:                         # imaging units: the frames, for the sound controls
+            np.save(cache / "frames.npy", W)
+            meta["t_frames"] = [float(v) for v in t_all]
         (cache / "meta.json").write_text(json.dumps(meta))
         X = np.load(cache / "X.npy", mmap_mode="r")
     return dict(meta, X=X, t=np.asarray(meta["t"]))
@@ -121,18 +125,32 @@ def load(cache) -> dict:
     return dict(meta, X=np.load(Path(cache) / "X.npy", mmap_mode="r"), t=np.asarray(meta["t"]))
 
 
+def cached_frames(cache):
+    """(W, frame times) stored with an imaging unit's predictions, or None."""
+    cache = Path(cache)
+    if not (cache / "frames.npy").exists():
+        return None
+    return np.load(cache / "frames.npy"), np.asarray(json.loads((cache / "meta.json").read_text())["t_frames"])
+
+
+def _cached(cache, runs, seeds):
+    if cache is not None and (Path(cache) / "meta.json").exists():
+        m = json.loads((Path(cache) / "meta.json").read_text())
+        if m["runs"] == str(runs) and m["seeds"] == seeds:
+            return load(cache)
+    return None
+
+
 def seed_mean(unit, probe_dir, runs="runs/benchmark", seeds=range(5), device="auto", cache=None) -> dict:
     """Seed-mean prediction of a unit on a probe folder (<name>.npy in Pa + meta.json with fs and
     sounds[].name): dict(names, area, cell_id, snr, t, X (S, N, window)). With a cache folder, a finished
     result there for the same runs and seeds is reused."""
     from common import data
     seeds = list(seeds)
-    if cache is not None:
-        cache = Path(cache)
-        if (cache / "meta.json").exists():
-            m = json.loads((cache / "meta.json").read_text())
-            if m["runs"] == str(runs) and m["seeds"] == seeds:
-                return load(cache)
+    cache = None if cache is None else Path(cache)
+    hit = _cached(cache, runs, seeds)
+    if hit is not None:
+        return hit
     check_runs(unit, runs, seeds)
     probe_dir = Path(probe_dir)
     pm = json.loads((probe_dir / "meta.json").read_text())
@@ -143,10 +161,14 @@ def seed_mean(unit, probe_dir, runs="runs/benchmark", seeds=range(5), device="au
     return _run(unit, u, names, inputs, runs, seeds, device, cache)
 
 
-def seed_mean_dataset(unit, names, runs="runs/benchmark", seeds=range(5), device="auto") -> dict:
+def seed_mean_dataset(unit, names, runs="runs/benchmark", seeds=range(5), device="auto", cache=None) -> dict:
     """The same on the unit's own stimuli, by name (their inputs are already on Bagur's trial grid)."""
     from common import data
     seeds = list(seeds)
+    cache = None if cache is None else Path(cache)
+    hit = _cached(cache, runs, seeds)
+    if hit is not None and hit["names"] == list(names):
+        return hit
     check_runs(unit, runs, seeds)
     u = data.build(unit, 0)
     idx = {str(m["name"]): i for i, m in enumerate(u.dataset.stim_meta)}
@@ -154,4 +176,4 @@ def seed_mean_dataset(unit, names, runs="runs/benchmark", seeds=range(5), device
     if missing:
         raise KeyError(f"{unit} has no stimuli named {missing}")
     inputs = [u.dataset.stims[idx[n]][None].float() for n in names]
-    return _run(unit, u, names, inputs, runs, seeds, device, None)
+    return _run(unit, u, names, inputs, runs, seeds, device, cache)
