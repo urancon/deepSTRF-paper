@@ -153,7 +153,7 @@ def _check_l_run(unit, seed, warm_from, smoke, max_epochs):
 def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_from=None,
         head_bn: bool = False, device: str = "auto", max_epochs: Optional[int] = None,
         tier: Optional[str] = None, train_subset: Optional[list] = None, population: Optional[list] = None,
-        split: Optional[str] = None) -> dict:
+        split: Optional[str] = None, finetune: Optional[dict] = None) -> dict:
     """Train `model` on `unit` with `seed`; writes out_dir/{best.pt, history.json, config.json}.
     `model` is a benchmark model name; on signed units "icnet" becomes "icnet_lin".
     LN (`linearnonlinear`) needs `warm_from` = the output folder of the L run of the same
@@ -161,7 +161,9 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
     Scaling variants: `tier` replaces the unit's size tier; `train_subset` (stimulus keys, a subset of the
     seed's training set) is trained on, each sound repeated so that an epoch is about the full training set
     (common.data.tile), val / test unchanged; `population` (cell ids) keeps only those neurons; `split` names
-    an alternative split file in splits/scaling/ (e.g. 'lef', the Le song folds)."""
+    an alternative split file in splits/scaling/ (e.g. 'lef', the Le song folds).
+    `finetune` = dict(source=<run folder>, arm='ft_full' | 'ft_frozen', core_lr_mult=0.1): start from the
+    source's core with a fresh readout (common/finetune.py); the tier is the source's."""
     out = Path(out_dir)
     model = models.model_for(unit, model)
     recipe = models.RECIPE[model]
@@ -169,9 +171,24 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
         _check_l_run(unit, seed, warm_from, smoke, max_epochs)
     device = pick_device(device, model)
     t0 = time.time()
-    u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS, split=split,
-                   population=population)
+    if unit.startswith("finch_"):
+        from common import finch
+        u = finch.build(unit, seed, kind=split or "folds", smoke=smoke)
+    elif unit == "ns1f":
+        from common import finetune as ft
+        u = ft.build_ns1f(seed, smoke=smoke)
+    else:
+        u = data.build(unit, seed, smoke=smoke, waveform=model in models.WAVEFORM_MODELS, split=split,
+                       population=population)
     info = u.info
+    src_cfg = None
+    if finetune is not None:
+        src_cfg = json.load(open(Path(finetune["source"]) / "config.json"))
+        if src_cfg["model"] != model:
+            raise ValueError(f"source model {src_cfg['model']} is not {model}")
+        if tier is not None and tier != src_cfg["tier"]:
+            raise ValueError(f"fine-tuning keeps the source's tier {src_cfg['tier']}, not {tier}")
+        tier = src_cfg["tier"]
     tier = tier or info.tier
     n_subset = tile_n = None
     if train_subset is not None:
@@ -211,12 +228,23 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
             p.requires_grad_(True)
         params, wd = m.readout.activation.parameters(), 0.0
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=wd)
+    if finetune is not None:
+        from common import finetune as ft
+        ft.load_core(m, torch.load(Path(finetune["source"]) / "best.pt", map_location="cpu"))
+        if finetune["arm"] == "ft_full":
+            optimizer = torch.optim.AdamW(ft.param_groups(m, lr, finetune.get("core_lr_mult", 0.1), wd))
+        elif finetune["arm"] == "ft_frozen":
+            net = ft.freeze_core(net, m)
+            optimizer = torch.optim.AdamW([p for p in m.parameters() if p.requires_grad], lr=lr, weight_decay=wd)
+        else:
+            raise ValueError(f"fine-tuning arm must be ft_full or ft_frozen, not {finetune['arm']!r}")
 
     loader = lambda idx, shuffle: DataLoader(Subset(u.dataset, idx), batch_size=info.batch_size,
                                              shuffle=shuffle, collate_fn=neural_collate)
     out.mkdir(parents=True, exist_ok=True)
     cfg = dict(run=run_id(unit, model, seed), unit=unit, model=model, seed=seed, tier=tier, split=split,
                n_subset=n_subset, tile=tile_n, population=len(population) if population is not None else None,
+               finetune=dict(finetune, source_run=src_cfg.get("run")) if finetune is not None else None,
                F=u.F, N=u.N, dt_ms=info.dt_ms, signed=info.signed, head_bn=head_bn,
                audio_fs=audio_fs, batch_size=info.batch_size, chunks=info.chunks,
                loss=recipe["loss"], lr=lr, weight_decay=wd, l1_rel=recipe["l1"], l1_lambda=lam,
@@ -225,9 +253,14 @@ def fit(unit: str, model: str, seed: int, out_dir, smoke: bool = False, warm_fro
                stim_scale=u.stim_scale, n_train=len(u.train), n_val=len(u.val),
                n_test=len(u.test), params=sum(p.numel() for p in m.parameters()),
                smoke=smoke, max_epochs=max_epochs, device=device, deepstrf=deepSTRF.__version__)
-    hist = _fit_and_save(net, m, loader(u.train, True), loader(u.val, False), loss_fn, optimizer, device,
-                         out, smoke, max_epochs, kind=dict(unit=unit, model=model, seed=seed, tier=tier, split=split,
-                                                           n_subset=n_subset, population=cfg["population"]))
+    import contextlib
+    from common import finetune as ft
+    ctx = ft.per_group_min_lr() if finetune is not None and finetune["arm"] == "ft_full" else contextlib.nullcontext()
+    with ctx:
+        hist = _fit_and_save(net, m, loader(u.train, True), loader(u.val, False), loss_fn, optimizer, device,
+                             out, smoke, max_epochs, kind=dict(unit=unit, model=model, seed=seed, tier=tier, split=split,
+                                                               n_subset=n_subset, population=cfg["population"],
+                                                               finetune=finetune and finetune["arm"]))
     vcc = [float(torch.as_tensor(h["val_cc"]).nanmedian()) if "val_cc" in h else float("nan")
            for h in hist]
     cfg.update(epochs=len(hist), best_epoch=max(range(len(vcc)), key=lambda i: vcc[i]
@@ -272,10 +305,11 @@ def _fit_and_save(net, m, train_loader, val_loader, loss_fn, optimizer, device, 
 
 
 def fit_joint(arm: str, model: str, seed: int, out_dir, smoke: bool = False, device: str = "auto",
-              max_epochs: Optional[int] = None, tier: str = "XL") -> dict:
+              max_epochs: Optional[int] = None, tier: Optional[str] = None) -> dict:
     """Train a waveform model on a joint arm (common/joint.py); writes best.pt, history.json, config.json.
-    Recipe: the model's benchmark recipe (ICNet: Poisson, AdamW lr 4e-4), batch 32, output started at the
-    mean training response, monitor = mean validation raw cc over all neurons."""
+    Recipe: the model's benchmark recipe (ICNet: Poisson, AdamW lr 4e-4), the arm's tier and batch size
+    (joint.TIER, joint.batch_size: 1 / 16 / 32), output started at the mean training response, monitor = mean
+    validation raw cc over all neurons."""
     from common import joint
     if model not in models.WAVEFORM_MODELS:
         raise ValueError(f"joint fits use waveform models, not {model!r}")
@@ -283,7 +317,9 @@ def fit_joint(arm: str, model: str, seed: int, out_dir, smoke: bool = False, dev
     recipe = models.RECIPE[model]
     device = pick_device(device, model)
     t0 = time.time()
-    j = joint.build(arm, seed, smoke=smoke)
+    tier = tier or joint.TIER[arm]
+    bs = joint.batch_size(arm)
+    j = joint.build(arm, seed, smoke=smoke, batch_size=max(bs, 16))      # validation batches: one dataset each
     set_random_seed(seed)
     m = models.build(model, tier, 0, j.N, joint.DT_MS, signed=False, audio_fs=joint.AUDIO_FS)
     models.init_output(m, model, j.base_rate[0], 0.0, False)
@@ -291,13 +327,13 @@ def fit_joint(arm: str, model: str, seed: int, out_dir, smoke: bool = False, dev
     if recipe["loss"] != "poisson":
         loss_fn = mse_loss
     optimizer = torch.optim.AdamW(m.parameters(), lr=recipe["lr"], weight_decay=WEIGHT_DECAY)
-    train_l = DataLoader(Subset(j.dataset, j.train), batch_size=joint.BATCH_SIZE, shuffle=True,
+    train_l = DataLoader(Subset(j.dataset, j.train), batch_size=bs, shuffle=True,
                          collate_fn=neural_collate, generator=torch.Generator().manual_seed(seed))
     val_l = DataLoader(Subset(j.dataset, j.val), batch_sampler=j.val_batches, collate_fn=neural_collate)
     out.mkdir(parents=True, exist_ok=True)
     cfg = dict(run=f"{arm}__{model}__seed{seed}", arm=arm, model=model, seed=seed, tier=tier, N=j.N,
                dt_ms=joint.DT_MS, audio_fs=joint.AUDIO_FS, signed=False, head_bn=False, F=0,
-               batch_size=joint.BATCH_SIZE, loss=recipe["loss"], lr=recipe["lr"], weight_decay=WEIGHT_DECAY,
+               batch_size=bs, loss=recipe["loss"], lr=recipe["lr"], weight_decay=WEIGHT_DECAY,
                base_rate=j.base_rate[0], resp_p99=j.base_rate[1],
                slices={k: [s.start, s.stop] for k, s in j.slices.items()}, sizes=j.sizes,
                resp_sd_median={k: float(v.median()) for k, v in j.resp_sd.items()},

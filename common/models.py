@@ -67,7 +67,8 @@ RECIPE = {
 def model_for(unit: str, model: str) -> str:
     """ICNet's softplus output cannot fit signed targets: those units use a linear output."""
     from common.data import UNITS
-    return "icnet_lin" if model == "icnet" and UNITS[unit].signed else model
+    info = UNITS.get(unit)                  # scaling units outside the benchmark table are unsigned
+    return "icnet_lin" if model == "icnet" and info is not None and info.signed else model
 
 
 def window_bins(dt_ms: float) -> int:
