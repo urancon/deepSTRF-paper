@@ -97,3 +97,36 @@ def test_batch_keeps_outputs_small():
     assert predict.batch_size(926, 300) == 16
     for N, T in ((29319, 298), (4217, 300), (1972, 300), (483, 300)):
         assert predict.batch_size(N, T) * N * T <= 2 ** 24 or predict.batch_size(N, T) == 1
+
+
+def _cache_for(tmp_path, names):
+    runs = tmp_path / "runs"
+    d = runs / "aa2__statenet__seed0"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "best.pt").write_bytes(b"weights v1")
+    cache = tmp_path / "cache"
+    cache.mkdir(exist_ok=True)
+    np.save(cache / "X.npy", np.zeros((len(names), 1, 3), np.float32))
+    (cache / "meta.json").write_text(json.dumps(dict(
+        names=names, t=[0, 1, 2], runs=str(runs), seeds=[0], ckpts=predict.fingerprint("aa2", runs, [0]))))
+    return runs, cache
+
+
+def test_cache_is_not_reused_for_new_weights_or_probes(tmp_path):
+    runs, cache = _cache_for(tmp_path, ["a", "b"])
+    assert predict._cached("aa2", cache, runs, [0], ["a", "b"]) is not None
+    assert predict._cached("aa2", cache, runs, [0], ["a", "c"]) is None          # another probe set
+    (runs / "aa2__statenet__seed0" / "best.pt").write_bytes(b"retrained weights")
+    assert predict._cached("aa2", cache, runs, [0], ["a", "b"]) is None          # retrained in place
+
+
+def test_interrupted_prediction_leaves_no_cache(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    runs, cache = _cache_for(tmp_path, ["a", "b"])
+    def boom(*a, **kw):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(predict, "_predict", boom)
+    u = SimpleNamespace(N=1, name="aa2")
+    with pytest.raises(KeyboardInterrupt):
+        predict._run("aa2", u, ["a", "b"], [None, None], runs, [0], "cpu", cache)
+    assert not (cache / "meta.json").exists()
