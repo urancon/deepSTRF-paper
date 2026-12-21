@@ -13,7 +13,7 @@ dependencies = ["deepSTRF[le]==0.1.2", "pyyaml", "pandas", "matplotlib"]
 dev = ["pytest"]
 
 [tool.setuptools]
-packages = ["common", "benchmark"]
+packages = ["common", "benchmark", "rsa"]
 
 [tool.pytest.ini_options]
 markers = [
