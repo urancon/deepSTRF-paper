@@ -135,3 +135,132 @@ def panel_a(pred, kept_names, areas=("IC",)) -> dict:
 
 def kept_test() -> list:
     return json.loads(KEPT_TEST.read_text())["kept"]
+
+
+# ------------------------------------------------------------------ natural sounds: shuffles and tempo
+# Each version is compared with its own clip's original. Id: r between the window-mean codes; aligned
+# (Al): the original's response is put through the version's time map before a bin-by-bin r, so a
+# response that follows the transformed sound scores 1. Stimulus bin k of a version maps to source bin
+# k' of the original: shuffle k' = perm[k // L] L + k % L; tempo x a: k' = a k; bins whose source lies
+# past the 750-ms excerpt are left out. Responses are read at k + d, d = the population's latency
+# (0-100 ms), the one that maximises the aligned r of the 120-ms shuffle over the first 40 clips.
+# Normalisation: Id (r - ref) / (1 - ref), ref = mean r between different clips' originals; Al per clip
+# (same - other) / (1 - other), other = mean aligned r against the other clips' originals (same map).
+from rsa.probes import NATURAL_VERSIONS, SHUFFLE_MS, TEMPO_OCT, tempo_name     # noqa: E402
+
+N_SOUND = 150                 # 5-ms bins of the 750-ms sound
+ONSET_BIN = 2                 # window bin of stimulus [0, 5) ms
+LAT = range(0, 21)            # candidate latencies (bins)
+LAT_CLIPS = 40
+
+
+def source_time(version, perm):
+    k = np.arange(N_SOUND, dtype=float)
+    if version.startswith("shf"):
+        L = int(version[3:]) // 5
+        src = np.array(perm)[(k // L).astype(int)] * L + k % L
+    elif version.startswith("tmp"):
+        src = float(version[3:]) * k
+    else:
+        return None
+    src[src > N_SOUND - 1] = np.nan
+    return src
+
+
+def _align_index(src, d, T):
+    ok = np.isfinite(src) & (ONSET_BIN + d + np.arange(N_SOUND) < T)
+    kv = ONSET_BIN + d + np.arange(N_SOUND)[ok]
+    ks = np.clip(ONSET_BIN + d + src[ok], 0, T - 1)
+    lo = np.floor(ks).astype(int)
+    return kv, lo, np.minimum(lo + 1, T - 1), ks - lo
+
+
+def aligned(Rv, Ro, src, d):
+    """Rv (n, Tw) version response, Ro (..., n, Tw) original(s) -> (version bins, aligned original bins)."""
+    kv, lo, hi, w = _align_index(src, d, Rv.shape[-1])
+    return Rv[:, kv], Ro[..., lo] * (1 - w) + Ro[..., hi] * w
+
+
+def _z(x):
+    """z-score the last axis to unit norm."""
+    x = x - x.mean(-1, keepdims=True)
+    return x / np.sqrt((x * x).sum(-1, keepdims=True))
+
+
+def corr_rows(A, B):
+    return (_z(A) * _z(B)).sum(-1)
+
+
+def fit_latency(O, V, srcs) -> int:
+    """O, V (C, n, Tw) originals and their 120-ms shuffles, srcs their source maps -> latency (bins)."""
+    score = []
+    for d in LAT:
+        r = [float(_z(a.ravel()) @ _z(b.ravel())) for o, v, s in zip(O, V, srcs) for a, b in [aligned(v, o, s, d)]]
+        score.append(np.nanmean(r))
+    return int(LAT[int(np.nanargmax(score))])
+
+
+def natural_curves(X, names, perms, idx=None, versions=None, latency=None) -> dict:
+    """Clip-mean normalised similarity of every version to its original, for one population.
+
+    X (S, N, Tw) window responses of probes named '<clip>__<version>'; perms {clip: {shfL: perm}};
+    idx = the population's neurons (all when None). latency in bins (fitted when None)."""
+    pos = {n: i for i, n in enumerate(names)}
+    clips = sorted({n.split("__")[0] for n in names})
+    versions = [v for v in (versions or NATURAL_VERSIONS) if v != "orig"]
+    sel = slice(None) if idx is None else np.asarray(idx)
+    rows = lambda v: np.stack([np.asarray(X[pos[f"{c}__{v}"]], np.float64)[sel] for c in clips])  # noqa: E731
+    O = rows("orig")
+    oi, os_ = O.mean(-1), O.reshape(len(clips), -1)
+    off = ~np.eye(len(clips), dtype=bool)
+    ref_i = float(np.nanmean(pearson_matrix(oi.T)[off]))
+    ref_s = float(np.nanmean(pearson_matrix(os_.T)[off]))
+    src = {(c, v): source_time(v, perms[c].get(v)) for c in clips for v in versions}
+    if latency is None:
+        lat_clips = clips[:LAT_CLIPS]
+        V120 = np.stack([np.asarray(X[pos[f"{c}__shf120"]], np.float64)[sel] for c in lat_clips])
+        latency = fit_latency(O[:LAT_CLIPS], V120, [src[(c, "shf120")] if (c, "shf120") in src
+                                                     else source_time("shf120", perms[c]["shf120"]) for c in lat_clips])
+    out = dict(n_clips=len(clips), latency_ms=5 * latency, ref_Id=ref_i, ref_Sq=ref_s, Id={}, Sq={}, Al={})
+    for v in versions:
+        V = rows(v)
+        ni = (corr_rows(oi, V.mean(-1)) - ref_i) / (1 - ref_i)
+        ns = (corr_rows(os_, V.reshape(len(clips), -1)) - ref_s) / (1 - ref_s)
+        al = np.full(len(clips), np.nan)
+        for j, c in enumerate(clips):
+            a, B = aligned(V[j], O, src[(c, v)], latency)          # B: every clip's original, aligned
+            r = _z(B.reshape(len(clips), -1)) @ _z(a.ravel())
+            other = r[np.arange(len(clips)) != j].mean()
+            al[j] = (r[j] - other) / (1 - other)
+        out["Id"][v], out["Sq"][v], out["Al"][v] = (float(np.nanmean(ni)), float(np.nanmean(ns)),
+                                                    float(np.nanmean(al)))
+    return out
+
+
+def crossing(x, y, thr=0.5):
+    """First x where y falls to thr moving along x (linear interpolation); x[0] if y[0] <= thr; None if
+    never within the grid."""
+    if not np.isfinite(y[0]):
+        return None
+    if y[0] <= thr:
+        return float(x[0])
+    for i in range(1, len(y)):
+        if np.isfinite(y[i]) and y[i] <= thr:
+            return float(x[i - 1] + (y[i - 1] - thr) * (x[i] - x[i - 1]) / (y[i - 1] - y[i]))
+    return None
+
+
+def breaks(curve, measure) -> dict:
+    """Break points (log2 units) of one measure's clip-mean curve {version: value}: tempo slow-down and
+    speed-up from the original (factor 1, similarity 1), shuffle from long to short segments (Al from
+    375 ms: at 480 ms a single slot is usable)."""
+    out = {}
+    for name, sg in (("tmp_down", -1), ("tmp_up", 1)):
+        x = [0.0] + [sg * o for o in TEMPO_OCT]
+        y = [1.0] + [curve[tempo_name(sg * o)] for o in TEMPO_OCT]
+        out[name] = dict(x=x, curve=y, break_log2=crossing(x, y))
+    shf = SHUFFLE_MS[1:] if measure == "Al" else SHUFFLE_MS
+    x = [float(np.log2(L)) for L in shf]
+    y = [curve[f"shf{L}"] for L in shf]
+    out["shf"] = dict(x=x, curve=y, break_log2=crossing(x, y))
+    return out
